@@ -4,15 +4,20 @@ inputs:
   automation-token:
     description: Token for claiming the active PR and updating its branch.
     required: true
+  up-to-date-paths:
+    description: Newline-separated path prefixes. A PR that changes one of them must be up to date with its base to merge. Empty turns the check off.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
+        UP_TO_DATE_PATHS: ${{ inputs.up-to-date-paths }}
       with:
         retries: 3
         github-token: ${{ inputs.automation-token }}
         script: |
           const { rebase } = require(`${process.env.ACTION_PATH}/../pr-automation/rebase-prs.js`)
-          await rebase({ github, context, core })
+          await rebase({ github, context, core, upToDatePaths: process.env.UP_TO_DATE_PATHS })

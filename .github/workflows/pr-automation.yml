@@ -19,6 +19,11 @@ on:
           /src/*/prompts/**/agents/ @codebeetl @unkokaeru
           /src/*/prompts/pi/
           /src/*/prompts/**/rules/hooks*.md
+      up-to-date-paths:
+        description: Newline-separated path prefixes. A PR that changes one of them gets the up-to-date status and merges only when current with its base. Empty turns the status off.
+        required: false
+        type: string
+        default: ''
     secrets:
       CI_BOT_CLIENT_ID:
         required: false
@@ -80,3 +85,4 @@ jobs:
       - uses: alexfayers/llm-prompts-ci/.github/actions/rebase-queue@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
+          up-to-date-paths: ${{ inputs.up-to-date-paths }}
