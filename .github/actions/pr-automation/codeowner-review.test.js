@@ -33,8 +33,10 @@ function fixture({ author, files, reviews = [], labels = [], branch = 'feature',
         listActivities: { items: ({ owner, repo, ref, activity_type }) => (owner === 'owner' && repo === 'r' && ref === branch && !activity_type ? activities.map(([after, timestamp, type = 'push', before]) => ({ before, after, timestamp, activity_type: type })) : []) },
         compareCommitsWithBasehead: async ({ owner, repo, basehead }) => {
           const [base, sha] = basehead.split('...');
-          if (owner !== 'owner' || repo !== 'r' || base !== 'main' || !diffs[sha]) throw Object.assign(new Error('Not Found'), { status: 404 });
-          return { data: { files: diffs[sha] } };
+          const files = diffs[base === 'main' ? sha : basehead];
+          const mergeBase = base === 'main' && sha === 'abc' && !diffs.samebase ? 'mb2' : 'mb';
+          if (owner !== 'owner' || repo !== 'r' || !files) throw Object.assign(new Error('Not Found'), { status: 404 });
+          return { data: { files, merge_base_commit: { sha: mergeBase } } };
         },
       },
       issues: {
@@ -561,19 +563,41 @@ test('a push removes an owner-reviewed label added before it, unless the head mo
   }
 });
 
-test('a push after an owner-reviewed label keeps it only while the PR diff stays the same', async () => {
+test('a push after an owner-reviewed label keeps it only while the PR diff stays an ordered subset whose dropped lines the base branch already added or removed', async () => {
   const readme = (patch) => [{ filename: 'README.md', status: 'modified', patch }];
-  for (const [name, type, files, removed, state] of [
-    ['a bot rebase with an identical diff', 'force_push', readme('@@ -4,2 +4,3 @@ intro\n a\n+b'), [], 'success'],
-    ['a push that changes a patch', 'push', readme('@@ -1,2 +1,4 @@ intro\n a\n+b\n+c'), [['removeLabel', 'owner-reviewed']], 'pending'],
-    ['a rebase after main edited a context line', 'force_push', readme('@@ -4,2 +4,3 @@ other\n A\n+b'), [], 'success'],
-    ['a rebase that changes an added line', 'force_push', readme('@@ -4,2 +4,3 @@ intro\n a\n+B'), [['removeLabel', 'owner-reviewed']], 'pending'],
+  const reviewed = readme('@@ -1,2 +1,4 @@ intro\n a\n+b\n+c\n-d');
+  const mainHas = { 'mb...mb2': readme('@@ -1 +1 @@\n+b\n-d') };
+  for (const [name, type, files, base, removed, state, before = reviewed] of [
+    ['a bot rebase with an identical diff', 'force_push', readme('@@ -9,2 +9,4 @@ other\n A\n+b\n+c\n-d'), {}, [], 'success'],
+    ['a push that adds a line', 'push', readme('@@ -1,2 +1,5 @@ intro\n a\n+b\n+c\n+e\n-d'), {}, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a rebase that changes an added line', 'force_push', readme('@@ -1 +1 @@\n+B\n+c\n-d'), mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a rebase after main made some of the changes', 'force_push', readme('@@ -1 +1 @@\n+c'), mainHas, [], 'success'],
+    ['a push that drops a line main lacks', 'push', readme('@@ -1 +1 @@\n+b\n-d'), mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that drops a removal main lacks', 'push', readme('@@ -1 +1 @@\n+b\n+c'), { 'mb...mb2': readme('@@ -1 +1 @@\n+b') }, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that drops lines when the base is unreadable', 'push', readme('@@ -1 +1 @@\n+c'), {}, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that reorders added lines', 'push', readme('@@ -1 +1 @@\n+c\n+b\n-d'), mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that duplicates an added line', 'push', readme('@@ -1 +1 @@\n+b\n+b\n+c\n-d'), mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that merges two hunks', 'push', readme('@@ -1 +1 @@\n+b\n+c\n-d'), { 'mb...mb2': [] }, [['removeLabel', 'owner-reviewed']], 'pending', readme('@@ -1 +1 @@\n+b\n@@ -5 +5 @@\n+c\n-d')],
+    ['a push that drops more copies of a line than main changed', 'push', readme('@@ -1 +1 @@\n+b\n-d'), { 'mb...mb2': readme('@@ -1 +1 @@\n+b') }, [['removeLabel', 'owner-reviewed']], 'pending', readme('@@ -1 +1 @@\n+b\n+b\n+b\n-d')],
+    ['a push that drops a line without a rebase', 'push', readme('@@ -1 +1 @@\n+b\n-d'), { samebase: true, 'mb...main': readme('@@ -1 +1 @@\n+c\n-d') }, [['removeLabel', 'owner-reviewed']], 'pending', reviewed],
+    ['a push that drops a file main already changed', 'push', [], { 'mb...mb2': readme('@@ -1 +1 @@\n+b\n+c\n-d') }, [], 'success'],
+    ['a push that drops a file main did not change', 'push', [], mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that changes a file status', 'push', [{ filename: 'README.md', status: 'removed', patch: '@@ -1 +0,0 @@\n-d' }], mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
+    ['a push that adds a file', 'push', [...reviewed, { filename: 'new.md', status: 'added', patch: '@@ -0,0 +1 @@\n+x' }], mainHas, [['removeLabel', 'owner-reviewed']], 'pending'],
   ]) {
-    const f = ownerLabel([['owner-reviewed', 'owner', PUSHED]], { activities: [['old', BEFORE], ['abc', AFTER, type, 'old']], diffs: { old: readme('@@ -1,2 +1,3 @@ intro\n a\n+b'), abc: files } });
+    const f = ownerLabel([['owner-reviewed', 'owner', PUSHED]], { activities: [['old', BEFORE], ['abc', AFTER, type, 'old']], diffs: { old: before, abc: files, ...base } });
     f.context.payload.action = 'synchronize';
     await gate(f);
     assert.deepEqual([f.labelCalls.filter(([call]) => call === 'removeLabel'), f.calls], [removed, [['abc', 'codeowner-review', state]]], name);
   }
+});
+
+test('a push that changes a binary blob removes the owner-reviewed label', async () => {
+  const blob = (sha) => [{ filename: 'a.png', status: 'modified', sha }];
+  const f = ownerLabel([['owner-reviewed', 'owner', PUSHED]], { activities: [['old', BEFORE], ['abc', AFTER, 'push', 'old']], diffs: { old: blob('s1'), abc: blob('s2'), 'mb...mb2': [] } });
+  f.context.payload.action = 'synchronize';
+  await gate(f);
+  assert.deepEqual(f.labelCalls.filter(([call]) => call === 'removeLabel'), [['removeLabel', 'owner-reviewed']]);
 });
 
 test('an owner-reviewed label passes the review of every required owner', async () => {
