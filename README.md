@@ -1,6 +1,7 @@
 # llm-prompts-ci
 
 Shared GitHub Actions for the llm-prompts, cline-hooks and mcp-memory repositories.
+Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Secrets
 
@@ -9,65 +10,33 @@ Shared GitHub Actions for the llm-prompts, cline-hooks and mcp-memory repositori
 
 ## Blocked PRs
 
-- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label.
-- `blocked.yml` fails when the event's PR has a blocked label. A caller runs it as job `unblocked` and gates a job with `needs: unblocked` only.
-- A blocked PR shows the `unblocked` job as failed and the gated jobs as skipped. The failure is the label, not a broken check.
+- Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` PR events. Keep label events out of the main CI workflow, so a label change does not rerun the suite.
+- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` job fails.
 - Automation adds one label per reason:
   - `blocked:dependencies`: a "Depends on" or "Blocked by" link is open.
   - `blocked:conflicts`: the PR has merge conflicts.
   - `blocked:checks`: a required check failed.
-  - `blocked:changes-requested`: the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
+  - `blocked:changes-requested`: a reviewer requested changes.
 - `pending:approval` marks a PR waiting for a required approval. It does not block CI.
-- `owner-reviewed` passes the owner review in `codeowner-review` for every required owner. Other `codeowner-review` waits and min-reviews still apply.
-  - The label counts only when the repo owner added it last, and every push, force push or branch creation since then left the PR diff unchanged. The diff compares each file path, status and the added and removed lines of its patch. Context lines and hunk line numbers do not count.
-  - A push that changes the diff, or leaves it unreadable, removes the label. A rebase that keeps the diff keeps the label.
-  - Once the label counts, `codeowner-review` removes the pending review requests of the owners it asks. Other requested reviewers stay.
-  - Automation creates the label when a PR first waits for an approval.
-- When a PR closes, merged or not, automation removes `blocked:checks`, `blocked:conflicts`, `blocked:changes-requested`, `pending:approval` and `auto-rebase-active`.
-- Except for `owner-reviewed` on a push and state labels on a closed PR, automation removes a label only when the last `labeled` event for it came from automation. A label a person added stays. GitHub records no event when someone re-adds a label that is already there.
-- Review submissions and dismissals re-run labelling only in repos with a `pr-review.yml` relay.
+- `owner-reviewed`, added by the repo owner, passes the owner review in `codeowner-review`. A push that changes the PR diff removes it. A rebase that keeps the diff keeps it. Other required reviews still apply.
+- Automation removes a label a person added in three cases: `owner-reviewed` after a diff-changing push, state labels when a PR closes, and a label re-added while already present, because GitHub records no event for it.
 
 ## Releases
 
-- `releases.yml` runs release-please for llm-prompts, cline-hooks and mcp-memory with the RELEASER app. A daily run also enables auto-merge on each release PR.
-- `release-please.yml` credits each release note line with its PR author, except bots and the repo owner.
-- Each repo calls `release-dispatch.yml` on push to main, which triggers `releases.yml` for that repo.
-- On release PRs (`release-please--branches--main`), the shared prompt, review instructions parity, size comment and benchmark comment jobs skip. Dependency, codeowner review, labelling and auto-merge jobs still run.
+- Each repo calls `release-dispatch.yml` on push to main.
+- `releases.yml` runs release-please for llm-prompts, cline-hooks and mcp-memory, and turns on auto-merge for each release PR.
+- Release notes credit each line's PR author, except bots and the repo owner.
 
 ## PR rebases
 
-- Each base branch has one active PR, marked `auto-rebase-active`.
-- Selection uses current auto-merge, review, required conversation resolution and required-check results, not the retained `auto-rebase` label.
-- Pending checks keep the active PR selected. Closed PRs and definite blockers release the selection.
-- Only the selected PR updates its branch. Strict required-check freshness is unchanged.
-- Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
-- `sync-shared-files.yml` opens caller updates in llm-prompts, cline-hooks and mcp-memory. Merge those updates to enable disabled-auto-merge events and scheduled recovery.
+- One PR per base branch, marked `auto-rebase-active`, has its branch updated at a time.
+- `sync-shared-files.yml` opens PRs that update the shared files in each caller. Merge them to get disabled-auto-merge events and scheduled recovery.
 
 ## PR template
 
-- `pr-template.yml` runs on this repo's PRs with `pull_request_target`. Callers run it with `workflow_call`.
-- The check fails when the PR body is missing or has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment.
-- Bot PRs are exempt.
+- Callers run `pr-template.yml` with `workflow_call`. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
 
 ## Upgrade smoke
 
-- `upgrade-smoke.yml` checks that the latest releases upgrade to the PR head. Callers run it with `workflow_call` and input `repo`: `llm-prompts`, `cline-hooks` or `mcp-memory`.
-- It runs on Ubuntu and macOS. HOME, the XDG folders and `LLM_PROMPTS_HOME` point at a temporary folder.
-- Shims make `sudo`, `systemctl` and `launchctl` fail, so `mcp-memory setup-service` installs no system service. The shims stay on PATH for the caller's recipes, so a recipe that needs `sudo` fails.
-- The shims are a shortcut. Replace them with `MCP_MEMORY_NO_SERVICE=1` once mcp-memory#260 is in the latest release.
-- The job runs the mcp-memory server itself on a free `MCP_MEMORY_PORT`.
-- It installs the Claude Code CLI and the latest releases with `llm-prompts setup` and `llm-prompts install claude-code`. It checks that each tool is at its latest release and that Claude Code has the memory server, then runs `just upgrade-seed`.
-- It points the `repo` tool's config entry at the PR head commit, then runs `llm-prompts update`. It restarts the memory server, then runs `just upgrade-smoke` and `llm-prompts update` again.
-- Outside cline-hooks, it then runs `cline-hook plugins` and each `cline-hook` command in `~/.claude/settings.json` on a PreToolUse `Read` payload. It fails if a command fails or cline-hooks logs an error.
-- Each tool's start is proven by one step:
-  - llm-prompts: `llm-prompts update`.
-  - mcp-memory: "Restart the memory server".
-  - cline-hooks: "Check the cline-hooks hooks still run", or the cline-hooks `upgrade-smoke` recipe in the cline-hooks job.
-- The calling repo's justfile must have `upgrade-seed` and `upgrade-smoke` recipes.
-- Callers gate the job with `needs: unblocked`, like their other test jobs.
-
-## Tests
-
-```sh
-node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/scripts/*/*.test.js
-```
+- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to `llm-prompts`, `cline-hooks` or `mcp-memory`.
+- The calling repo's justfile must have `upgrade-seed` and `upgrade-smoke` recipes. A recipe that needs `sudo` fails.

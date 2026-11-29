@@ -1,0 +1,60 @@
+# Agent instructions
+
+Rules for changing this repo. The README is for users.
+
+## Tests
+
+```sh
+node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/scripts/*/*.test.js
+```
+
+## Shared files
+
+- `.github/instructions/*.instructions.md` are synced to llm-prompts, cline-hooks and mcp-memory by `sync-shared-files.yml`. `review-instructions-parity.yml` checks the copies match.
+
+## Blocked PRs
+
+- `blocked.yml` fails when the event's PR has a blocked label. A caller runs it as job `unblocked` in its own workflow on label events, apart from its main CI workflow.
+- `blocked:changes-requested` is set when the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
+- `owner-reviewed` counts only when the repo owner added it last, and every push, force push or branch creation since then left the PR diff unchanged.
+  - The diff compares each file path, status and the added and removed lines of its patch. Context lines and hunk line numbers do not count.
+  - A push that leaves the diff unreadable also removes the label.
+  - Once the label counts, `codeowner-review` removes the pending review requests of the owners it asks. Other requested reviewers stay. Other `codeowner-review` waits and min-reviews still apply.
+  - Automation creates the label when a PR first waits for an approval.
+- When a PR closes, merged or not, automation removes `blocked:checks`, `blocked:conflicts`, `blocked:changes-requested`, `pending:approval` and `auto-rebase-active`.
+- Except for `owner-reviewed` on a push and state labels on a closed PR, automation removes a label only when the last `labeled` event for it came from automation. GitHub records no event when someone re-adds a label that is already there.
+- Review submissions and dismissals re-run labelling only in repos with a `pr-review.yml` relay.
+
+## Releases
+
+- A daily run of `releases.yml` enables auto-merge on each release PR. It uses the RELEASER app.
+- `release-please.yml` writes the release note credits.
+- Each repo calls `release-dispatch.yml` on push to main, which triggers `releases.yml` for that repo.
+- On release PRs (`release-please--branches--main`), the shared prompt, review instructions parity, size comment and benchmark comment jobs skip. Dependency, codeowner review, labelling and auto-merge jobs still run.
+
+## PR rebases
+
+- Selection uses current auto-merge, review, required conversation resolution and required-check results, not the retained `auto-rebase` label.
+- Pending checks keep the active PR selected. Closed PRs and definite blockers release the selection.
+- Only the selected PR updates its branch. Strict required-check freshness is unchanged.
+- Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
+- Callers need the `sync-shared-files.yml` updates merged for disabled-auto-merge events and scheduled recovery.
+
+## PR template
+
+- `pr-template.yml` runs on this repo's PRs with `pull_request_target`. Callers run it with `workflow_call`. It also fails on a missing PR body.
+
+## Upgrade smoke
+
+- Callers run `upgrade-smoke.yml` with `workflow_call`.
+- HOME, the XDG folders and `LLM_PROMPTS_HOME` point at a temporary folder.
+- Shims make `sudo`, `systemctl` and `launchctl` fail, so `mcp-memory setup-service` installs no system service. The shims stay on PATH for the caller's recipes.
+- The shims are a shortcut. Replace them with `MCP_MEMORY_NO_SERVICE=1` once mcp-memory#260 is in the latest release.
+- The job runs the mcp-memory server itself on a free `MCP_MEMORY_PORT`.
+- It installs the Claude Code CLI and the latest releases with `llm-prompts setup` and `llm-prompts install claude-code`. It checks that each tool is at its latest release and that Claude Code has the memory server, then runs `just upgrade-seed`.
+- It points the `repo` tool's config entry at the PR head commit, then runs `llm-prompts update`. It restarts the memory server, then runs `just upgrade-smoke` and `llm-prompts update` again.
+- Outside cline-hooks, it then runs `cline-hook plugins` and each `cline-hook` command in `~/.claude/settings.json` on a PreToolUse `Read` payload. It fails if a command fails or cline-hooks logs an error.
+- Each tool's start is proven by one step:
+  - llm-prompts: `llm-prompts update`.
+  - mcp-memory: "Restart the memory server".
+  - cline-hooks: "Check the cline-hooks hooks still run", or the cline-hooks `upgrade-smoke` recipe in the cline-hooks job.
