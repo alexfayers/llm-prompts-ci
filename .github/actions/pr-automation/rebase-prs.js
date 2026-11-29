@@ -3,6 +3,7 @@ const { isBlockedLabel } = require('../blocked/blocked.js');
 const { hasReviewRequirements } = require('./sync-project-status.js');
 
 const ACTIVE_LABEL = { name: 'auto-rebase-active', color: '0e8a16', description: 'The next PR selected for merging on its base branch' };
+const UP_TO_DATE_CONTEXT = 'up-to-date';
 const PR_FIELDS = 'id number state createdAt baseRefName headRefOid isDraft mergeable reviewDecision latestOpinionatedReviews(first: 100) { nodes { state } pageInfo { hasNextPage } } autoMergeRequest { enabledAt } author { login } labels(first: 100) { nodes { name } pageInfo { hasNextPage } } reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } }';
 const LIST_OPEN_PRS = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
@@ -43,7 +44,7 @@ async function rebaseBranch(github, core, pr) {
 async function requiredResults(github, repo, pr) {
   const rules = await github.paginate(github.rest.repos.getBranchRules, { ...repo, branch: pr.baseRefName, per_page: 100 });
   if (rules.some(({ type, parameters }) => type === 'pull_request' && parameters.required_review_thread_resolution) && pr.reviewThreads.nodes.some(({ isResolved }) => !isResolved)) return 'failure';
-  const required = rules.filter(({ type }) => type === 'required_status_checks').flatMap(({ parameters }) => parameters.required_status_checks);
+  const required = rules.filter(({ type }) => type === 'required_status_checks').flatMap(({ parameters }) => parameters.required_status_checks).filter(({ context }) => context !== UP_TO_DATE_CONTEXT);
   if (!required.length) return 'success';
   const [runs, statuses] = await Promise.all([
     github.paginate(github.rest.checks.listForRef, { ...repo, ref: pr.headRefOid, per_page: 100 }),
@@ -79,7 +80,49 @@ async function requiredResults(github, repo, pr) {
   return states.includes('failure') ? 'failure' : states.every((state) => state === 'success') ? 'success' : 'pending';
 }
 
-async function rebase({ github, context, core }) {
+async function advance({ github, context, core }, base, ordered, tracked, markPending) {
+  const incumbents = ordered.filter((pr) => hasLabel(pr, ACTIVE_LABEL.name));
+  let selected;
+  for (const pr of incumbents) {
+    if (!excluded(pr) && tracked(pr) && await requiredResults(github, context.repo, pr) !== 'failure') {
+      selected = pr;
+      break;
+    }
+  }
+  for (const pr of incumbents.filter((pr) => pr !== selected)) {
+    await markPending(pr);
+    await github.rest.issues.removeLabel({ ...context.repo, issue_number: pr.number, name: ACTIVE_LABEL.name });
+  }
+  if (!selected) {
+    for (const pr of ordered) {
+      if (tracked(pr) && !excluded(pr) && !awaitingReview(pr) && pr.mergeable === 'MERGEABLE' && await hasReviewRequirements(github, context.repo, pr.headRefOid) && await requiredResults(github, context.repo, pr) === 'success') {
+        selected = pr;
+        break;
+      }
+    }
+    if (!selected) return;
+    try {
+      await github.rest.issues.createLabel({ ...context.repo, ...ACTIVE_LABEL });
+    } catch (error) {
+      if (error.status !== 422) throw error;
+    }
+    await github.rest.issues.addLabels({ ...context.repo, issue_number: selected.number, labels: [ACTIVE_LABEL.name] });
+  }
+  const { repository: current } = await github.graphql(GET_PR, { ...context.repo, number: selected.number });
+  const pr = current.pullRequest;
+  if (!pr || pr.labels.pageInfo?.hasNextPage || pr.latestOpinionatedReviews?.pageInfo?.hasNextPage || pr.reviewThreads?.pageInfo?.hasNextPage) throw new Error(`Cannot revalidate active PR #${selected.number}`);
+  if (excluded(pr) || awaitingReview(pr) || !hasLabel(pr, ACTIVE_LABEL.name) || pr.mergeable !== 'MERGEABLE' || pr.baseRefName !== base || pr.headRefOid !== selected.headRefOid) return;
+  if (await requiredResults(github, context.repo, pr) !== 'success' || !await hasReviewRequirements(github, context.repo, pr.headRefOid)) return;
+  const { data: { behind_by: behind } } = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${base}...${pr.headRefOid}` });
+  if (behind > 0) await rebaseBranch(github, core, pr);
+  return behind === 0 ? pr : undefined;
+}
+
+function setUpToDate(github, repo, pr, upToDate) {
+  return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : 'Waiting for the rebase queue' });
+}
+
+async function rebase({ github, context, core, upToDatePaths = '' }) {
   const nodes = [];
   let cursor = null;
   do {
@@ -98,42 +141,19 @@ async function rebase({ github, context, core }) {
       await github.rest.issues.removeLabel({ ...context.repo, issue_number: issue.number, name: ACTIVE_LABEL.name });
     }
   }
+  const prefixes = upToDatePaths.split('\n').map((prefix) => prefix.trim()).filter(Boolean);
+  const queued = new Map();
+  for (const { number } of prefixes.length ? nodes : []) {
+    const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: number, per_page: 100 });
+    queued.set(number, files.some(({ filename, previous_filename: previous }) => prefixes.some((prefix) => filename.startsWith(prefix) || previous?.startsWith(prefix))));
+  }
+  const tracked = (pr) => !prefixes.length || queued.get(pr.number);
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
     const ordered = prs.sort(oldestFirst);
-    const incumbents = ordered.filter((pr) => hasLabel(pr, ACTIVE_LABEL.name));
-    let selected;
-    for (const pr of incumbents) {
-      if (!excluded(pr) && await requiredResults(github, context.repo, pr) !== 'failure') {
-        selected = pr;
-        break;
-      }
-    }
-    for (const pr of incumbents.filter((pr) => pr !== selected)) {
-      await github.rest.issues.removeLabel({ ...context.repo, issue_number: pr.number, name: ACTIVE_LABEL.name });
-    }
-    if (!selected) {
-      for (const pr of ordered) {
-        if (!excluded(pr) && !awaitingReview(pr) && pr.mergeable === 'MERGEABLE' && await hasReviewRequirements(github, context.repo, pr.headRefOid) && await requiredResults(github, context.repo, pr) === 'success') {
-          selected = pr;
-          break;
-        }
-      }
-      if (!selected) continue;
-      try {
-        await github.rest.issues.createLabel({ ...context.repo, ...ACTIVE_LABEL });
-      } catch (error) {
-        if (error.status !== 422) throw error;
-      }
-      await github.rest.issues.addLabels({ ...context.repo, issue_number: selected.number, labels: [ACTIVE_LABEL.name] });
-    }
-    const { repository: current } = await github.graphql(GET_PR, { ...context.repo, number: selected.number });
-    const pr = current.pullRequest;
-    if (!pr || pr.labels.pageInfo?.hasNextPage || pr.latestOpinionatedReviews?.pageInfo?.hasNextPage || pr.reviewThreads?.pageInfo?.hasNextPage) throw new Error(`Cannot revalidate active PR #${selected.number}`);
-    if (excluded(pr) || awaitingReview(pr) || !hasLabel(pr, ACTIVE_LABEL.name) || pr.mergeable !== 'MERGEABLE' || pr.baseRefName !== base || pr.headRefOid !== selected.headRefOid) continue;
-    if (await requiredResults(github, context.repo, pr) !== 'success' || !await hasReviewRequirements(github, context.repo, pr.headRefOid)) continue;
-    const { data: { behind_by: behind } } = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${base}...${pr.headRefOid}` });
-    if (behind > 0) await rebaseBranch(github, core, pr);
+    const current = await advance({ github, context, core }, base, ordered, tracked, prefixes.length ? (pr) => setUpToDate(github, context.repo, pr, false) : async () => {});
+    if (!prefixes.length) continue;
+    for (const pr of ordered) await setUpToDate(github, context.repo, pr, !queued.get(pr.number) || pr.number === current?.number);
   }
 }
 

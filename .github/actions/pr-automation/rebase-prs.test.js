@@ -222,3 +222,62 @@ test('only the oldest currently ready PR is claimed and updated', async () => {
     assert.deepEqual(args.calls, [['claim', selected], ['update', `id${selected}`]]);
   }
 });
+
+function upToDateSetup(nodes, filesByPr, behind) {
+  const args = setup(nodes);
+  const paginate = args.github.paginate;
+  args.statuses = [];
+  args.github.paginate = async (endpoint, options) => endpoint === 'files' ? filesByPr[options.pull_number].map((filename) => ({ filename })) : paginate(endpoint, options);
+  args.github.rest.pulls = { listFiles: 'files' };
+  args.github.rest.repos.compareCommitsWithBasehead = async () => ({ data: { behind_by: behind } });
+  args.github.rest.repos.createCommitStatus = async ({ sha, context, state, description }) => { args.statuses.push([sha, context, state, description]); };
+  return args;
+}
+
+const upToDatePaths = 'src/prompts/\ndocs/\n';
+
+test('without up-to-date paths no status is set', async () => {
+  const args = upToDateSetup([pr(1)], { 1: ['src/prompts/a.md'] }, 1);
+  args.github.rest.pulls = undefined;
+  await rebase(args);
+  assert.deepEqual(args.calls, [['claim', 1], ['update', 'id1']]);
+  assert.deepEqual(args.statuses, []);
+});
+
+test('a PR outside the paths is up to date and never queued', async () => {
+  const args = upToDateSetup([pr(1)], { 1: ['README.md'] }, 1);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, []);
+  assert.deepEqual(args.statuses, [['oid1', 'up-to-date', 'success', 'Up to date with the base branch']]);
+});
+
+test('the selected PR in the paths is pending while behind and success once current', async () => {
+  for (const [behind, state, calls] of [[1, 'pending', [['claim', 1], ['update', 'id1']]], [0, 'success', [['claim', 1]]]]) {
+    const args = upToDateSetup([pr(1)], { 1: ['src/prompts/a.md'] }, behind);
+    await rebase({ ...args, upToDatePaths });
+    assert.deepEqual(args.calls, calls);
+    assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid1', state]]);
+  }
+});
+
+test('a second PR in the paths waits and the up-to-date status is not a required result', async () => {
+  const args = upToDateSetup([pr(1), pr(2), pr(3)], { 1: ['src/prompts/a.md'], 2: ['docs/b.md'], 3: ['README.md'] }, 0);
+  const paginate = args.github.paginate;
+  args.github.paginate = async (endpoint, options) => endpoint === 'rules'
+    ? [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'test' }, { context: 'up-to-date' }] } }]
+    : paginate(endpoint, options);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 1]]);
+  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid1', 'success'], ['oid2', 'pending'], ['oid3', 'success']]);
+});
+
+test('a released PR is set pending before its label is removed', async () => {
+  const args = upToDateSetup([pr(1, { labels: active, reviewDecision: 'CHANGES_REQUESTED' })], { 1: ['src/prompts/a.md'] }, 0);
+  const removeLabel = args.github.rest.issues.removeLabel;
+  args.github.rest.issues.removeLabel = async (options) => {
+    assert.deepEqual(args.statuses[0].slice(0, 3), ['oid1', 'up-to-date', 'pending']);
+    await removeLabel(options);
+  };
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['release', 1]]);
+});

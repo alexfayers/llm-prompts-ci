@@ -40,6 +40,8 @@ Shared GitHub Actions for the llm-prompts, cline-hooks and mcp-memory repositori
 - Selection uses current auto-merge, review, required conversation resolution and required-check results, not the retained `auto-rebase` label.
 - Pending checks keep the active PR selected. Closed PRs and definite blockers release the selection.
 - Only the selected PR updates its branch. Strict required-check freshness is unchanged.
+- With the `up-to-date-paths` input, the queue sets the `up-to-date` commit status on every open PR head. It is success when the PR changes none of the paths, or when it is the selected PR and not behind its base. Otherwise it is pending. Only PRs that change the paths join the queue, and required-check selection ignores `up-to-date`. Callers add `up-to-date` as a required check, sourced from the app that owns the automation token. That app, or the `PROJECTS_TOKEN` fallback, needs Commit statuses write.
+- The `up-to-date` status does not record which base commit it was checked against. A PR can merge in the short window after the base moves and before the next queue run sets it back to pending.
 - A PR event starts the queue with a `rebase-queue` repository dispatch, so a queue run that GitHub cancels never shows on the PR. The dispatch needs the ci-bot token to have Contents write, including the `PROJECTS_TOKEN` fallback.
 - Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
 - `sync-shared-files.yml` opens caller updates in llm-prompts, cline-hooks and mcp-memory. Merge those updates to enable disabled-auto-merge events and scheduled recovery.
