@@ -20,14 +20,15 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `blocked.yml` fails when the event's PR has a blocked label. A caller runs it as job `unblocked` in its own workflow on label events, apart from its main CI workflow.
 - `blocked:changes-requested` is set when the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
-- `owner-reviewed` counts only when the repo owner added it last, and every push, force push or branch creation since then left the PR diff unchanged, or only dropped lines the base branch already added or removed between the old and new merge-base.
+- `codeowner-review` passes by review tier label. A PR with none stays pending with "Needs a review:* label". Several tier labels count as the strictest. `tiers.js` holds what each tier needs.
+  - `review:agent` passes and asks no human. `review:owner` needs the repo owner's approval comment. `review:non-owner` also needs an approval review or comment from another collaborator with write access who is not the author or repo owner, and only it asks the review owners.
+  - The approval comment is a PR comment by the repo owner whose trimmed body equals `approved`, ignoring case. It counts only when every push, force push or branch creation since it left the PR diff unchanged, or only dropped lines the base branch already added or removed between the old and new merge-base.
   - The diff compares each file path, status and the added and removed lines of its patch in order. Hunk markers count, but context lines and hunk line numbers do not. A dropped line must match one base change, so repeats need as many.
-  - A push may drop a changed line only when the base branch changed that same line between the old and new merge-base, so a push without a rebase may not drop lines. It may not add, reorder or repeat lines.
-  - A push that leaves the diff unreadable also removes the label.
-  - Once the label counts, `codeowner-review` removes the pending review requests of the owners it asks. Other requested reviewers stay. Other `codeowner-review` waits and min-reviews still apply.
-  - Automation creates the label when a PR first waits for an approval.
+  - A push may drop a changed line only when the base branch changed that same line between the old and new merge-base, so a push without a rebase may not drop lines. It may not add, reorder or repeat lines. A push that leaves the diff unreadable voids the comment.
+  - Tiers that ask no one remove the pending review requests of the owners. Other `codeowner-review` waits and min-reviews still apply.
+  - The gate runs on PR comments and PR reviews. Reviews also reach it through the `PR review` relay. A tier label the repo owner did not add last counts as `review:non-owner`. An approval from another collaborator counts only while no later push changed the PR diff. Automation creates the tier labels when a PR first waits for an approval.
 - When a PR closes, merged or not, automation removes `blocked:checks`, `blocked:conflicts`, `blocked:changes-requested`, `pending:approval` and `auto-rebase-active`.
-- Except for `owner-reviewed` on a push and state labels on a closed PR, automation removes a label only when the last `labeled` event for it came from automation. GitHub records no event when someone re-adds a label that is already there.
+- Except for state labels on a closed PR, automation removes a label only when the last `labeled` event for it came from automation. GitHub records no event when someone re-adds a label that is already there.
 - Review submissions and dismissals re-run labelling only in repos with a `pr-review.yml` relay.
 
 ## Releases

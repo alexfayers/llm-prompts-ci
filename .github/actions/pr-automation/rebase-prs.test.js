@@ -194,7 +194,7 @@ test('the serialized selector replaces both update paths and receives recovery e
   assert.match(reusable, /group: auto-rebase-\$\{\{ github.repository \}\}/);
   assert.match(reusable, /cancel-in-progress: false/);
   assert.doesNotMatch(reusable, /if: github.event_name != 'schedule'/);
-  assert.match(reusable, /rebase-queue:\n    needs: automate\n    if: \$\{\{ always\(\) && !cancelled\(\) && github.event_name != 'pull_request_target' \}\}/);
+  assert.match(reusable, /rebase-queue:\n    needs: automate\n    if: \$\{\{ always\(\) && !cancelled\(\) && !contains\(fromJSON\('\["pull_request_target", "pull_request_review", "issue_comment"\]'\), github.event_name\) \}\}/);
   assert.match(reusable, /if: \$\{\{ always\(\) && github.event_name == 'pull_request_target' \}\}\n        env:\n          GH_TOKEN: \$\{\{ steps.ci-bot.outputs.token \}\}\n        run: gh api -X POST "repos\/\$\{\{ github.repository \}\}\/dispatches" -f event_type=rebase-queue/);
   assert.match(reusable, /automate:\n    if: github.event_name != 'repository_dispatch'/);
   assert.match(read('workflows/project-automation.yml'), /repository_dispatch:\n    types: \[rebase-queue\]/);
