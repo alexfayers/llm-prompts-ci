@@ -103,28 +103,62 @@ async function headMovesSince(github, pr, since) {
   return activities.filter(({ activity_type, timestamp }) => BRANCH_MOVES.includes(activity_type) && Date.parse(timestamp) >= Date.parse(since));
 }
 
-/** Whether every move left the PR diff against the base branch unchanged. */
+/** Whether every move left the PR diff against the base branch as an ordered subset of the previous diff, where the base branch changes the push rebased onto already added or removed each dropped line, counting repeats. */
 async function diffKept(github, context, pr, moves) {
   const diffs = new Map();
   const diffAt = (sha) => diffs.get(sha) ?? diffs.set(sha, prDiff(github, context, pr, sha)).get(sha);
   for (const { before, after } of moves) {
     const [old, current] = await Promise.all([diffAt(before), diffAt(after)]);
-    if (old === undefined || old !== current) return false;
+    if (old === undefined || current === undefined || [...current.files.keys()].some((key) => !old.files.has(key))) return false;
+    const dropped = [];
+    for (const [key, { filename, lines }] of old.files) {
+      let next = 0;
+      for (const line of current.files.get(key)?.lines ?? []) {
+        const found = lines.indexOf(line, next);
+        if (found < 0) return false;
+        dropped.push(...lines.slice(next, found).map((droppedLine) => [filename, droppedLine]));
+        next = found + 1;
+      }
+      dropped.push(...lines.slice(next).map((droppedLine) => [filename, droppedLine]));
+    }
+    if (dropped.length) {
+      const base = old.mergeBase === current.mergeBase ? undefined : await compareFiles(github, context, `${old.mergeBase}...${current.mergeBase}`);
+      const baseLines = new Map();
+      for (const entry of base?.files.flatMap((file) => changedLines(file).map((line) => JSON.stringify([file.filename, line]))) ?? []) baseLines.set(entry, (baseLines.get(entry) ?? 0) + 1);
+      const unused = (entry) => {
+        const key = JSON.stringify(entry);
+        return baseLines.get(key) > 0 && baseLines.set(key, baseLines.get(key) - 1);
+      };
+      if (!base || !dropped.every(unused)) return false;
+    }
   }
   return true;
 }
 
-/** The PR diff from the merge-base of the base branch and `sha`, keyed by file and the patch's added and removed lines with bare hunk markers, or undefined when unreadable. */
-async function prDiff(github, context, pr, sha) {
-  let files;
+const changedLines = ({ patch, sha }) => patch?.split('\n').filter((line) => /^([-+]|@@)/.test(line)).map((line) => (line.startsWith('@@') ? '@@' : line)) ?? [sha];
+
+/** The merge-base and files of a comparison, or undefined when unreadable. */
+async function compareFiles(github, context, basehead) {
+  let mergeBase;
   try {
-    files = await github.paginate(github.rest.repos.compareCommitsWithBasehead, { ...context.repo, basehead: `${pr.base.ref}...${sha}`, per_page: 100 }, ({ data }) => data.files ?? []);
+    const files = await github.paginate(github.rest.repos.compareCommitsWithBasehead, { ...context.repo, basehead, per_page: 100 }, ({ data }) => {
+      mergeBase = data.merge_base_commit?.sha;
+      return data.files ?? [];
+    });
+    return files.length < COMPARE_FILE_LIMIT ? { mergeBase, files } : undefined;
   } catch (error) {
     if (error.status) return undefined;
     throw error;
   }
-  if (files.length >= COMPARE_FILE_LIMIT) return undefined;
-  return JSON.stringify(files.map(({ filename, previous_filename, status, patch, sha: blob }) => [filename, previous_filename, status, patch?.split('\n').filter((line) => /^[-+@]/.test(line)).map((line) => (line.startsWith('@@') ? '@@' : line)).join('\n') ?? blob]).sort());
+}
+
+/** The PR diff from the merge-base of the base branch and `sha`: per file, its added and removed patch lines in order, or undefined when unreadable. */
+async function prDiff(github, context, pr, sha) {
+  const compared = await compareFiles(github, context, `${pr.base.ref}...${sha}`);
+  return compared && {
+    mergeBase: compared.mergeBase,
+    files: new Map(compared.files.map((file) => [JSON.stringify([file.filename, file.previous_filename, file.status]), { filename: file.filename, lines: changedLines(file) }])),
+  };
 }
 
 async function ownerLabelEvents(github, context, pr) {

@@ -16,8 +16,9 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `blocked.yml` fails when the event's PR has a blocked label. A caller runs it as job `unblocked` in its own workflow on label events, apart from its main CI workflow.
 - `blocked:changes-requested` is set when the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
-- `owner-reviewed` counts only when the repo owner added it last, and every push, force push or branch creation since then left the PR diff unchanged.
-  - The diff compares each file path, status and the added and removed lines of its patch. Context lines and hunk line numbers do not count.
+- `owner-reviewed` counts only when the repo owner added it last, and every push, force push or branch creation since then left the PR diff unchanged, or only dropped lines the base branch already added or removed between the old and new merge-base.
+  - The diff compares each file path, status and the added and removed lines of its patch in order. Hunk markers count, but context lines and hunk line numbers do not. A dropped line must match one base change, so repeats need as many.
+  - A push may drop a changed line only when the base branch changed that same line between the old and new merge-base, so a push without a rebase may not drop lines. It may not add, reorder or repeat lines.
   - A push that leaves the diff unreadable also removes the label.
   - Once the label counts, `codeowner-review` removes the pending review requests of the owners it asks. Other requested reviewers stay. Other `codeowner-review` waits and min-reviews still apply.
   - Automation creates the label when a PR first waits for an approval.

@@ -18,7 +18,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
   - `blocked:checks`: a required check failed.
   - `blocked:changes-requested`: a reviewer requested changes.
 - `pending:approval` marks a PR waiting for a required approval. It does not block CI.
-- `owner-reviewed`, added by the repo owner, passes the owner review in `codeowner-review`. A push that changes the PR diff removes it. A rebase that keeps the diff keeps it. Other required reviews still apply.
+- `owner-reviewed`, added by the repo owner, passes the owner review in `codeowner-review`. A push that changes the PR diff removes it. A rebase that keeps the diff, or only drops lines the base branch already changed, keeps it. Other required reviews still apply.
 - Automation removes a label a person added in three cases: `owner-reviewed` after a diff-changing push, state labels when a PR closes, and a label re-added while already present, because GitHub records no event for it.
 
 ## Releases
