@@ -29,6 +29,7 @@ on:
 
 jobs:
   automate:
+    if: github.event_name != 'repository_dispatch'
     runs-on: ubuntu-latest
     permissions:
       checks: read
@@ -50,10 +51,15 @@ jobs:
           github-token: ${{ github.token }}
           project: ${{ inputs.project }}
           review-owners: ${{ inputs.review-owners }}
+      - name: Start the rebase queue outside the PR's checks
+        if: ${{ always() && github.event_name == 'pull_request_target' }}
+        env:
+          GH_TOKEN: ${{ steps.ci-bot.outputs.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/dispatches" -f event_type=rebase-queue
 
   rebase-queue:
     needs: automate
-    if: ${{ always() && !cancelled() }}
+    if: ${{ always() && !cancelled() && github.event_name != 'pull_request_target' }}
     runs-on: ubuntu-latest
     concurrency:
       group: auto-rebase-${{ github.repository }}
