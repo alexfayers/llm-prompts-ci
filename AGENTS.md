@@ -11,7 +11,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 ## Shared files
 
 - `.github/instructions/*.instructions.md` are synced to llm-prompts, cline-hooks and mcp-memory by `sync-shared-files.yml`. `review-instructions-parity.yml` checks the copies match.
-- `templates/paths/*.py` are synced to each repo's own folder (`paths-dir` in the `sync-shared-files.yml` matrix). `paths-parity.yml` checks the copies match. The files import nothing from a repo package.
+- `templates/paths/*.py` are synced to each repo's own folder (`paths-dir` in `.github/repos.json`). `paths-parity.yml` checks the copies match and reads the caller's folder from the same file. The files import nothing from a repo package.
 - `.github/PULL_REQUEST_TEMPLATE.md`, `.github/pr-body.json` and `.github/scripts/pr-body.js` are synced to the same paths in each repo. The `pr-template` action checks the copies match.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
@@ -19,6 +19,14 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - The script keeps every `with:` input of every job. It keeps an `on:` event or the `concurrency` block of the caller only when a line that is exactly `# keep` sits directly above it.
   - It takes the template's copy of every other block. It exits non-zero when the caller has an unmarked `on:` event that the template lacks, or an unmarked `concurrency` block when the template has none.
   - Before the template removes a trigger or the `concurrency` block that callers still have, edit each caller by hand to remove it first. Otherwise the sync fails.
+
+## Shared values
+
+- `.github/repos.json` lists the caller repos and their `paths-dir`. The sync, release and upgrade smoke workflows read it.
+- `.github/scripts/constants.js` holds the release and shared-files branch names and the Copilot reviewer login. Workflows still name them, and `ci-workflow.test.js` checks each workflow copy matches.
+- `.node-version` sets the Node version of CI and the upgrade smoke job. `sync-shared-files.yml` copies it to each repo. The shared Renovate preset skips `.node-version`, and only this repo's `renovate.json` updates it.
+- The upgrade smoke and paths parity workflows read `repos.json` and `.node-version` at their own workflow commit.
+- This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `ci.yml`.
 
 ## Blocked PRs
 

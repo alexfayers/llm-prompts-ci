@@ -8,6 +8,10 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - Callers: `CI_BOT_CLIENT_ID`, `CI_BOT_PRIVATE_KEY`, `PROJECTS_TOKEN`.
 - This repo: `RELEASER_CLIENT_ID`, `RELEASER_PRIVATE_KEY`.
 
+## Renovate
+
+- Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>alexfayers/llm-prompts-ci"]`. Add only the repo's own settings.
+
 ## Blocked PRs
 
 - Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` PR events. Keep label events out of the main CI workflow, so a label change does not rerun the suite.
@@ -29,7 +33,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 ## Releases
 
 - Each repo calls `release-dispatch.yml` on push to main.
-- `releases.yml` runs release-please for llm-prompts, cline-hooks and mcp-memory, and turns on auto-merge for each release PR.
+- `releases.yml` runs release-please for each repo in `.github/repos.json`, and turns on auto-merge for each release PR.
 - Release notes credit each line's PR author, except bots and the repo owner.
 
 ## PR rebases
@@ -46,5 +50,5 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Upgrade smoke
 
-- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to `llm-prompts`, `cline-hooks` or `mcp-memory`.
+- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to a repo in `.github/repos.json`.
 - The calling repo's justfile must have `upgrade-seed` and `upgrade-smoke` recipes. A recipe that needs `sudo` fails.

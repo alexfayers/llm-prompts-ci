@@ -1,0 +1,5 @@
+[
+  { "repo": "llm-prompts", "paths-dir": "src/llm_prompts" },
+  { "repo": "cline-hooks", "paths-dir": "src/cline_hooks/state" },
+  { "repo": "mcp-memory", "paths-dir": "src/mcp_memory" }
+]

@@ -1,6 +1,6 @@
 const { groupByScope, groupNewestVersion } = require('./scopes.js');
+const { RELEASE_BRANCH } = require('../constants.js');
 const MARKER = '<!-- thanks -->';
-const RELEASE_BRANCH = 'release-please--branches--main';
 const PR_LINK = /\(\[#(\d+)\]\(([^)]+?)\/issues\/\1\)\)/;
 const CHANGELOG = 'CHANGELOG.md';
 const CREDIT = / by @[\w-]+$/;
