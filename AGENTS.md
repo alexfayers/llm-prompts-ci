@@ -38,10 +38,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - Selection uses current auto-merge, review, required conversation resolution and required-check results, not the retained `auto-rebase` label.
 - Pending checks keep the active PR selected. Closed PRs and definite blockers release the selection.
 - Only the selected PR updates its branch. Strict required-check freshness is unchanged.
-- With the `up-to-date-paths` input, the queue sets the `up-to-date` commit status on every open PR head. It is success when the PR changes none of the paths, or when it is the selected PR and not behind its base. Otherwise it is pending.
+- With the `up-to-date-paths` input, the queue sets the `up-to-date` commit status on every open PR head. It is success on the selected PR when that PR changes the paths and is not behind its base. While the selected PR has success, every other PR on its base is pending. Otherwise it is success on PRs that change none of the paths and pending on the rest.
+- The queue sets the other PRs to pending first, then checks again that the selected PR is not behind before it sets success. If that check finds it behind, the queue sets it pending and rebases it.
+- A selected PR whose merge stalls keeps every PR on its base pending, including PRs outside the paths, PRs without auto-merge and release PRs.
+- A selected PR whose `up-to-date` status has been success without a break for more than 30 minutes is released. A pending status ends the run of successes. The queue sets the released PR pending with "Held too long, push to retry" and skips it until its head changes. The next PR in the paths is then selected, or the PRs outside the paths get success.
+- To keep that message, the queue reads the commit statuses of each open PR in the paths on every run. It reuses the list it already read for the required checks.
 - Only PRs that change the paths join the queue. Required-check selection ignores `up-to-date`.
 - The queue sets `up-to-date` with the job's `GITHUB_TOKEN`, so the calling job needs `statuses: write`. Callers add `up-to-date` as a required check sourced from GitHub Actions.
-- The `up-to-date` status does not record which base commit it was checked against. A PR can merge in the short window after the base moves and before the next queue run sets it back to pending.
 - A PR event starts the queue with a `rebase-queue` repository dispatch, so a queue run that GitHub cancels never shows on the PR. Dispatch runs use the `rebase-dispatch` concurrency group. The ci-bot token needs Contents write, including the `PROJECTS_TOKEN` fallback.
 - Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
 - Callers need the `sync-shared-files.yml` updates merged for disabled-auto-merge events and scheduled recovery.

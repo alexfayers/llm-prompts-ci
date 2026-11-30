@@ -4,6 +4,9 @@ const { hasReviewRequirements } = require('./sync-project-status.js');
 
 const ACTIVE_LABEL = { name: 'auto-rebase-active', color: '0e8a16', description: 'The next PR selected for merging on its base branch' };
 const UP_TO_DATE_CONTEXT = 'up-to-date';
+const HOLD_LIMIT_MS = 30 * 60 * 1000;
+const HELD_TOO_LONG = 'Held too long, push to retry';
+const statusLists = new WeakMap();
 const PR_FIELDS = 'id number state createdAt baseRefName headRefOid isDraft mergeable reviewDecision latestOpinionatedReviews(first: 100) { nodes { state } pageInfo { hasNextPage } } autoMergeRequest { enabledAt } author { login } labels(first: 100) { nodes { name } pageInfo { hasNextPage } } reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } }';
 const LIST_OPEN_PRS = `query($owner: String!, $repo: String!, $cursor: String) {
   repository(owner: $owner, name: $repo) {
@@ -41,6 +44,16 @@ async function rebaseBranch(github, core, pr) {
   }
 }
 
+async function behindBy(github, repo, base, pr) {
+  const { data } = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: `${base}...${pr.headRefOid}` });
+  return data.behind_by;
+}
+
+function commitStatuses(github, repo, pr) {
+  if (!statusLists.has(pr)) statusLists.set(pr, github.paginate(github.rest.repos.listCommitStatusesForRef, { ...repo, ref: pr.headRefOid, per_page: 100 }));
+  return statusLists.get(pr);
+}
+
 async function requiredResults(github, repo, pr) {
   const rules = await github.paginate(github.rest.repos.getBranchRules, { ...repo, branch: pr.baseRefName, per_page: 100 });
   if (rules.some(({ type, parameters }) => type === 'pull_request' && parameters.required_review_thread_resolution) && pr.reviewThreads.nodes.some(({ isResolved }) => !isResolved)) return 'failure';
@@ -48,7 +61,7 @@ async function requiredResults(github, repo, pr) {
   if (!required.length) return 'success';
   const [runs, statuses] = await Promise.all([
     github.paginate(github.rest.checks.listForRef, { ...repo, ref: pr.headRefOid, per_page: 100 }),
-    github.paginate(github.rest.repos.listCommitStatusesForRef, { ...repo, ref: pr.headRefOid, per_page: 100 }),
+    commitStatuses(github, repo, pr),
   ]);
   const apps = new Map();
   const states = [];
@@ -80,11 +93,18 @@ async function requiredResults(github, repo, pr) {
   return states.includes('failure') ? 'failure' : states.every((state) => state === 'success') ? 'success' : 'pending';
 }
 
-async function advance({ github, context, core }, base, ordered, tracked, markPending) {
+async function heldTooLong(github, repo, pr) {
+  const statuses = (await commitStatuses(github, repo, pr)).filter(({ context }) => context === UP_TO_DATE_CONTEXT).sort((a, b) => b.id - a.id);
+  if (statuses[0]?.state !== 'success') return statuses[0]?.description === HELD_TOO_LONG;
+  const runEnd = statuses.findIndex(({ state }) => state !== 'success');
+  return Date.now() - Date.parse(statuses[(runEnd === -1 ? statuses.length : runEnd) - 1].created_at) > HOLD_LIMIT_MS;
+}
+
+async function advance({ github, context, core }, base, ordered, tracked, markPending, stalled) {
   const incumbents = ordered.filter((pr) => hasLabel(pr, ACTIVE_LABEL.name));
   let selected;
   for (const pr of incumbents) {
-    if (!excluded(pr) && tracked(pr) && await requiredResults(github, context.repo, pr) !== 'failure') {
+    if (!excluded(pr) && tracked(pr) && await requiredResults(github, context.repo, pr) !== 'failure' && !await stalled(pr)) {
       selected = pr;
       break;
     }
@@ -95,7 +115,7 @@ async function advance({ github, context, core }, base, ordered, tracked, markPe
   }
   if (!selected) {
     for (const pr of ordered) {
-      if (tracked(pr) && !excluded(pr) && !awaitingReview(pr) && pr.mergeable === 'MERGEABLE' && await hasReviewRequirements(github, context.repo, pr.headRefOid) && await requiredResults(github, context.repo, pr) === 'success') {
+      if (tracked(pr) && !excluded(pr) && !awaitingReview(pr) && pr.mergeable === 'MERGEABLE' && await hasReviewRequirements(github, context.repo, pr.headRefOid) && await requiredResults(github, context.repo, pr) === 'success' && !await stalled(pr)) {
         selected = pr;
         break;
       }
@@ -113,13 +133,13 @@ async function advance({ github, context, core }, base, ordered, tracked, markPe
   if (!pr || pr.labels.pageInfo?.hasNextPage || pr.latestOpinionatedReviews?.pageInfo?.hasNextPage || pr.reviewThreads?.pageInfo?.hasNextPage) throw new Error(`Cannot revalidate active PR #${selected.number}`);
   if (excluded(pr) || awaitingReview(pr) || !hasLabel(pr, ACTIVE_LABEL.name) || pr.mergeable !== 'MERGEABLE' || pr.baseRefName !== base || pr.headRefOid !== selected.headRefOid) return;
   if (await requiredResults(github, context.repo, pr) !== 'success' || !await hasReviewRequirements(github, context.repo, pr.headRefOid)) return;
-  const { data: { behind_by: behind } } = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: `${base}...${pr.headRefOid}` });
+  const behind = await behindBy(github, context.repo, base, pr);
   if (behind > 0) await rebaseBranch(github, core, pr);
   return behind === 0 ? pr : undefined;
 }
 
-function setUpToDate(github, repo, pr, upToDate) {
-  return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : 'Waiting for the rebase queue' });
+function setUpToDate(github, repo, pr, upToDate, held = false) {
+  return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : held ? HELD_TOO_LONG : 'Waiting for the rebase queue' });
 }
 
 async function rebase({ github, context, core, upToDatePaths = '', statusGithub = github }) {
@@ -151,9 +171,22 @@ async function rebase({ github, context, core, upToDatePaths = '', statusGithub 
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
     const ordered = prs.sort(oldestFirst);
-    const current = await advance({ github, context, core }, base, ordered, tracked, prefixes.length ? (pr) => setUpToDate(statusGithub, context.repo, pr, false) : async () => {});
-    if (!prefixes.length) continue;
-    for (const pr of ordered) await setUpToDate(statusGithub, context.repo, pr, !queued.get(pr.number) || pr.number === current?.number);
+    if (!prefixes.length) {
+      await advance({ github, context, core }, base, ordered, tracked, async () => {}, async () => false);
+      continue;
+    }
+    const marked = new Set();
+    const stalled = (pr) => heldTooLong(github, context.repo, pr);
+    const markPending = async (pr) => {
+      marked.add(pr.number);
+      await setUpToDate(statusGithub, context.repo, pr, false, await stalled(pr));
+    };
+    const current = await advance({ github, context, core }, base, ordered, tracked, markPending, stalled);
+    for (const pr of ordered.filter((pr) => pr.number !== current?.number && !marked.has(pr.number))) await setUpToDate(statusGithub, context.repo, pr, !current && !queued.get(pr.number), queued.get(pr.number) && await stalled(pr));
+    if (!current) continue;
+    const behind = await behindBy(github, context.repo, base, current);
+    await setUpToDate(statusGithub, context.repo, current, behind === 0);
+    if (behind > 0) await rebaseBranch(github, core, current);
   }
 }
 
