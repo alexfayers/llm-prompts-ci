@@ -10,8 +10,8 @@ function fakeCore() {
   return { warnings, warning: (message) => warnings.push(message) };
 }
 
-function fakeGithub({ releases = [{ id: 1, tag_name: 'v0.1.0', body: 'notes' }], pr = { number: 9, body: 'release body' }, commits = {} } = {}) {
-  const calls = { compare: [], updatePull: [], updateRelease: [] };
+function fakeGithub({ changelog = '', changelogError, releases = [{ id: 1, tag_name: 'v0.1.0', body: 'notes' }], pr = { number: 9, body: 'release body' }, commits = {} } = {}) {
+  const calls = { compare: [], updatePull: [], updateRelease: [], commit: [] };
   const compareCommitsWithBasehead = () => {};
   return {
     calls,
@@ -26,6 +26,13 @@ function fakeGithub({ releases = [{ id: 1, tag_name: 'v0.1.0', body: 'notes' }],
         listReleases: async () => ({ data: releases }),
         listPullRequestsAssociatedWithCommit: async ({ commit_sha }) => ({ data: commits[commit_sha] }),
         updateRelease: async (params) => calls.updateRelease.push(params),
+        getContent: async () => {
+          if (changelogError) {
+            throw changelogError;
+          }
+          return { data: { sha: 'blob', content: Buffer.from(changelog).toString('base64') } };
+        },
+        createOrUpdateFileContents: async (params) => calls.commit.push(params),
       },
       pulls: {
         list: async (params) => {
@@ -81,4 +88,71 @@ test('stays idempotent: running the script again on its own output makes no furt
   await thank({ github: second, core: fakeCore(), owner: 'o', repo: 'r' });
 
   assert.equal(second.calls.updatePull.length, 0);
+});
+
+test('groups the release PR body and release body by scope', async () => {
+  const body = ['### Features', '', changelogLine(1, 'one'), ''].join('\n');
+  const github = fakeGithub({ pr: { number: 9, body }, releases: [{ id: 1, tag_name: 'v2', body }, { id: 2, tag_name: 'v1', body: '' }] });
+  await thank({ github, core: fakeCore(), owner: 'o', repo: 'r', releaseTag: 'v2' });
+  assert.match(github.calls.updatePull[0].body, /#### deps\n\n\* one /);
+  assert.match(github.calls.updateRelease[0].body, /#### deps\n\n\* one /);
+});
+
+test('commits the grouped newest changelog version to the release branch, once', async () => {
+  const changelog = '# Changelog\n\n## 2.0.0\n\n### Features\n\n* **a:** x\n\n## 1.0.0\n\n### Features\n\n* **b:** y\n';
+  const github = fakeGithub({ changelog });
+  await thank({ github, core: fakeCore(), owner: 'o', repo: 'r' });
+  const [commit] = github.calls.commit;
+  assert.equal(commit.branch, 'release-please--branches--main');
+  assert.equal(commit.sha, 'blob');
+  const content = Buffer.from(commit.content, 'base64').toString();
+  assert.match(content, /## 2\.0\.0\n\n### Features\n\n#### a\n\n\* x\n\n## 1\.0\.0\n\n### Features\n\n\* \*\*b:\*\* y/);
+
+  const again = fakeGithub({ changelog: content });
+  await thank({ github: again, core: fakeCore(), owner: 'o', repo: 'r' });
+  assert.equal(again.calls.commit.length, 0);
+});
+
+test('warns about the changelog step when CHANGELOG.md is missing, and still credits the PR body', async () => {
+  const body = changelogLine(489, 'update x');
+  const github = fakeGithub({
+    changelogError: Object.assign(new Error('Not Found'), { status: 404 }),
+    pr: { number: 9, body },
+    commits: { a: [merged(human('alice'), 489)] },
+  });
+  const core = fakeCore();
+  await thank({ github, core, owner: 'o', repo: 'r' });
+  assert.deepEqual(core.warnings, ['Could not group the changelog: Not Found']);
+  assert.equal(github.calls.updatePull.length, 1);
+  assert.equal(github.calls.commit.length, 0);
+});
+
+test('makes no changelog commit when CHANGELOG.md has no version heading', async () => {
+  const github = fakeGithub({ changelog: '# Changelog\n\nNothing yet.\n' });
+  const core = fakeCore();
+  await thank({ github, core, owner: 'o', repo: 'r' });
+  assert.equal(github.calls.commit.length, 0);
+  assert.deepEqual(core.warnings, []);
+});
+
+test('groups a real release-please PR body, keeping its header and footer', async () => {
+  const body = [
+    ':robot: I have created a release *beep* *boop*',
+    '---',
+    '',
+    '## [1.2.0](https://github.com/o/r/compare/v1.1.0...v1.2.0) (2026-01-01)',
+    '',
+    '### Features',
+    '',
+    changelogLine(1, 'one'),
+    '',
+    '---',
+    'This PR was generated with [Release Please](https://github.com/googleapis/release-please). See [documentation](https://github.com/googleapis/release-please#release-please).',
+  ].join('\n');
+  const github = fakeGithub({ pr: { number: 9, body } });
+  await thank({ github, core: fakeCore(), owner: 'o', repo: 'r' });
+  const updated = github.calls.updatePull[0].body;
+  assert.match(updated, /^:robot: I have created a release \*beep\* \*boop\*\n---\n/);
+  assert.match(updated, /#### deps\n\n\* one /);
+  assert.match(updated, /\n---\nThis PR was generated with \[Release Please\]/);
 });
