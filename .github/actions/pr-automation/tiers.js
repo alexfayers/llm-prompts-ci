@@ -1,10 +1,10 @@
 const tierLabel = (suffix, description) => ({ name: `review:${suffix}`, color: '0e8a16', description });
 
-/** What each review tier needs. The owner approval is a comment, the other approval a review or comment from another collaborator. */
+/** What each review tier needs. The owner approval is a comment, the other approval a review or comment from another collaborator. `assignOwner` assigns the repo owner to their own PR. */
 const TIERS = {
-  'review:agent': { label: tierLabel('agent', 'Agent review only, no human approval'), owner: false, other: false, requestOwners: false },
-  'review:owner': { label: tierLabel('owner', 'Needs the repo owner approval comment'), owner: true, other: false, requestOwners: false },
-  'review:non-owner': { label: tierLabel('non-owner', 'Needs the owner approval comment and another collaborator approval'), owner: true, other: true, requestOwners: true },
+  'review:agent': { label: tierLabel('agent', 'Agent review only, no human approval'), owner: false, other: false, requestOwners: false, assignOwner: false },
+  'review:owner': { label: tierLabel('owner', 'Needs the repo owner approval comment'), owner: true, other: false, requestOwners: false, assignOwner: true },
+  'review:non-owner': { label: tierLabel('non-owner', 'Needs the owner approval comment and another collaborator approval'), owner: true, other: true, requestOwners: true, assignOwner: false },
 };
 const NEEDS_TIER_LABEL = 'Needs a review:* label';
 
