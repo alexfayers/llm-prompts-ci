@@ -13,6 +13,7 @@ on:
       - .github/scripts/pr-body.js
       - .github/review.json
       - .github/AGENTS.shared.md
+      - .github/scripts/upgrade-smoke-hooks.sh
       - templates/release-please-config.json
       - templates/paths/*.py
       - templates/paths/tests/*.py
@@ -69,6 +70,7 @@ jobs:
       - run: cp .github/instructions/{review,prompts,python,typescript}.instructions.md target/.github/instructions/
       - run: cp --parents .github/PULL_REQUEST_TEMPLATE.md .github/pr-body.json .github/scripts/pr-body.js .github/AGENTS.shared.md target/
       - run: cp --parents .github/review.json target/
+      - run: cp .github/scripts/upgrade-smoke-hooks.sh target/.github/scripts/
       - run: mkdir -p "target/$PATHS_DIR" && cp templates/paths/*.py "target/$PATHS_DIR/"
         env:
           PATHS_DIR: ${{ matrix.paths-dir }}
@@ -111,6 +113,7 @@ jobs:
             - Copy the shared agent instructions from llm-prompts-ci to `.github/AGENTS.shared.md`.
             - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
             - Copy the Node version from llm-prompts-ci to `.node-version`.
+            - Copy the upgrade smoke hook script from llm-prompts-ci to `.github/scripts/`.
             - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
             - Copy the path migration test from llm-prompts-ci to `tests/`.
             - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of llm-prompts-ci to `.deps/`, which `.gitignore` lists.

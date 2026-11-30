@@ -85,7 +85,8 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - The job runs the mcp-memory server itself on a free `MCP_MEMORY_PORT`.
 - It installs the Claude Code CLI and the latest releases with `llm-prompts setup` and `llm-prompts install claude-code`. It checks that each tool is at its latest release and that Claude Code has the memory server, then runs `just upgrade-seed`.
 - It points the `repo` tool's config entry at the PR head commit, then runs `llm-prompts update`. It restarts the memory server, then runs `just upgrade-smoke` and `llm-prompts update` again.
-- Outside cline-hooks, it then runs `cline-hook plugins` and each `cline-hook` command in `~/.claude/settings.json` on a PreToolUse `Read` payload. It fails if a command fails or cline-hooks logs an error.
+- Outside cline-hooks, it then runs `cline-hook plugins` and `.github/scripts/upgrade-smoke-hooks.sh cline-hook`. It fails if a command fails or cline-hooks logs an error.
+- `.github/scripts/upgrade-smoke-hooks.sh` runs each hook command in `~/.claude/settings.json` that matches its optional regex argument on a PreToolUse `Read` payload. It fails if a command's program is missing or the command fails. The job reads it at its own workflow commit, and `sync-shared-files.yml` copies it to each repo for the cline-hooks `upgrade-smoke` recipe.
 - Each tool's start is proven by one step:
   - llm-prompts: `llm-prompts update`.
   - mcp-memory: "Restart the memory server".

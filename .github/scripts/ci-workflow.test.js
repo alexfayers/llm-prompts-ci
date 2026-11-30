@@ -25,6 +25,8 @@ test('sync-shared-files.yml copies every tool path module to each repo folder', 
   assert.match(sync, /jq -c \. \.github\/repos\.json/);
   assert.match(sync, /^ {6}- \.node-version$/m);
   assert.match(sync, /cp \.node-version target\//);
+  assert.match(sync, /^ {6}- \.github\/scripts\/upgrade-smoke-hooks\.sh$/m);
+  assert.match(sync, /cp \.github\/scripts\/upgrade-smoke-hooks\.sh target\/\.github\/scripts\//);
   const repos = JSON.parse(read('.github', 'repos.json'));
   assert.deepStrictEqual(repos.map(({ repo }) => repo), ['llm-prompts', 'cline-hooks', 'mcp-memory']);
   for (const { repo, 'paths-dir': dir } of repos) {
@@ -68,7 +70,9 @@ test('paths-parity.yml reads the default folder from repos.json at its own commi
 
 test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
-  assert.match(smoke, /for file in \.github\/repos\.json \.node-version; do/);
+  assert.match(smoke, /for file in \.github\/repos\.json \.node-version \.github\/scripts\/upgrade-smoke-hooks\.sh; do/);
+  assert.match(smoke, /sh "\$RUNNER_TEMP\/upgrade-smoke-hooks\.sh" cline-hook\n/);
+  assert.doesNotMatch(smoke, /hook_event_name/);
   assert.match(smoke, /raw\.githubusercontent\.com\/\$WORKFLOW_REPO\/\$WORKFLOW_SHA\/\$file/);
   assert.match(smoke, /WORKFLOW_REPO: \$\{\{ job\.workflow_repository \}\}\n\s+WORKFLOW_SHA: \$\{\{ job\.workflow_sha \}\}/);
   assert.match(smoke, /node-version-file: \$\{\{ runner\.temp \}\}\/\.node-version/);
