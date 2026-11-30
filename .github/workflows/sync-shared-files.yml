@@ -12,6 +12,7 @@ on:
       - .github/pr-body.json
       - .github/scripts/pr-body.js
       - .github/review.json
+      - .github/AGENTS.shared.md
       - templates/release-please-config.json
       - templates/paths/*.py
       - templates/paths/tests/*.py
@@ -66,7 +67,7 @@ jobs:
           path: target
       - run: mkdir -p target/.github/instructions target/.github/workflows
       - run: cp .github/instructions/{review,prompts,python,typescript}.instructions.md target/.github/instructions/
-      - run: cp --parents .github/PULL_REQUEST_TEMPLATE.md .github/pr-body.json .github/scripts/pr-body.js target/
+      - run: cp --parents .github/PULL_REQUEST_TEMPLATE.md .github/pr-body.json .github/scripts/pr-body.js .github/AGENTS.shared.md target/
       - run: cp --parents .github/review.json target/
       - run: mkdir -p "target/$PATHS_DIR" && cp templates/paths/*.py "target/$PATHS_DIR/"
         env:
@@ -107,6 +108,7 @@ jobs:
             - Copy the Copilot review rules from llm-prompts-ci to `.github/instructions/`.
             - Copy the PR template, its checker and its limits from llm-prompts-ci to `.github/`.
             - Copy the owner approval comment text from llm-prompts-ci to `.github/review.json`.
+            - Copy the shared agent instructions from llm-prompts-ci to `.github/AGENTS.shared.md`.
             - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
             - Copy the Node version from llm-prompts-ci to `.node-version`.
             - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
