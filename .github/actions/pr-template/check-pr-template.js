@@ -35,14 +35,8 @@ function countLines(files) {
   return counts;
 }
 
-async function checkYappy({ github, context, body }) {
+async function checkYappy({ github, context, body, files }) {
   const pr = context.payload.pull_request;
-  const files = await github.paginate(github.rest.pulls.listFiles, {
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    pull_number: pr.number,
-    per_page: 100,
-  });
   const words = countWords(body || '');
   const counts = countLines(files);
   const total = counts.code.added + counts.code.deleted + counts.test.added + counts.test.deleted;
@@ -76,35 +70,42 @@ async function checkYappy({ github, context, body }) {
   }
 }
 
-async function findDriftedFiles(github, context) {
+async function findSharedFileIssues(github, context, files) {
   if (context.repo.repo === CANONICAL_REPO) {
     return [];
   }
-  const { head, base } = context.payload.pull_request;
-  const read = (file, ref) =>
+  const deleted = new Set(
+    files.map((f) => (f.status === 'removed' ? f.filename : f.status === 'renamed' ? f.previous_filename : null))
+  );
+  const { head } = context.payload.pull_request;
+  const read = (file) =>
     github.rest.repos
-      .getContent({ ...context.repo, path: file, ref, mediaType: { format: 'raw' } })
+      .getContent({ ...context.repo, path: file, ref: head.sha, mediaType: { format: 'raw' } })
       .then(({ data }) => data, (error) => {
         if (error.status === 404) return null;
         throw error;
       });
-  const drifted = [];
+  const issues = [];
   for (const file of SHARED_FILES) {
-    const copy = await read(file, head.sha);
-    if (copy === fs.readFileSync(path.join(CANONICAL_ROOT, file), 'utf8')) continue;
-    if (copy !== null || (await read(file, base.sha)) !== null) {
-      drifted.push(file);
+    if (deleted.has(file)) {
+      issues.push(`"${file}" is deleted, but ${CANONICAL_REPO} shares it`);
+      continue;
+    }
+    const copy = await read(file);
+    if (copy !== null && copy !== fs.readFileSync(path.join(CANONICAL_ROOT, file), 'utf8')) {
+      issues.push(`"${file}" does not match the ${CANONICAL_REPO} copy`);
     }
   }
-  return drifted;
+  return issues;
 }
 
 async function check({ github, context, core }) {
   const pr = context.payload.pull_request;
   const body = pr && ((await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })).data.body ?? '');
+  const files = pr && (await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 }));
   if (pr) {
     try {
-      await checkYappy({ github, context, body });
+      await checkYappy({ github, context, body, files });
     } catch (error) {
       core.warning(`Yappy check skipped: ${error.message}`);
     }
@@ -116,7 +117,7 @@ async function check({ github, context, core }) {
   const templateSections = parseTemplateSections(fs.readFileSync(path.join(CANONICAL_ROOT, SHARED_FILES[0]), 'utf8'));
   const issues = [
     ...findBodyIssues(templateSections, body),
-    ...(await findDriftedFiles(github, context)).map((file) => `"${file}" does not match the ${CANONICAL_REPO} copy`),
+    ...(await findSharedFileIssues(github, context, files)),
   ];
 
   const existing = await findStickyComment(github, context, MARKER);
