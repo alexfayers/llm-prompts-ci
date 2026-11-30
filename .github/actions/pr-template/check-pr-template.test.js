@@ -93,7 +93,7 @@ const MARKER = '<!-- pr-yappy-check -->\n';
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 
-async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, missingOnBase = [], baseError }) {
+async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError }) {
   const calls = [];
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
   const github = {
@@ -102,12 +102,8 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
       pulls: { listFiles: () => {}, get: async () => ({ data: { body } }) },
       repos: {
         getContent: async ({ path: file, ref }) => {
-          if (ref === 'base-sha') {
-            if (baseError) throw Object.assign(new Error('Server Error'), { status: baseError });
-            if (missingOnBase.includes(file)) throw Object.assign(new Error('Not Found'), { status: 404 });
-            return { data: '' };
-          }
           assert.equal(ref, 'head-sha');
+          if (headError) throw Object.assign(new Error('Server Error'), { status: headError });
           if (copies[file] === null) throw Object.assign(new Error('Not Found'), { status: 404 });
           return { data: copies[file] ?? fs.readFileSync(path.join(ROOT, file), 'utf8') };
         },
@@ -120,7 +116,7 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
       },
     },
   };
-  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha' }, base: { sha: 'base-sha' } };
+  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha' } };
   await check({ github, context: { repo: { owner: 'o', repo }, payload: { pull_request } }, core });
   return calls;
 }
@@ -245,7 +241,7 @@ test('check fails a PR whose shared PR body files differ from the llm-prompts-ci
   const failures = [];
   await runCheck({
     files: [],
-    copies: { '.github/PULL_REQUEST_TEMPLATE.md': '## What\n', '.github/pr-body.json': null },
+    copies: { '.github/PULL_REQUEST_TEMPLATE.md': '## What\n', '.github/pr-body.json': '{}' },
     core: { setFailed: (message) => failures.push(message) },
   });
 
@@ -262,12 +258,11 @@ test('check compares no shared files on llm-prompts-ci itself', async () => {
   assert.deepEqual(failures, []);
 });
 
-test('check skips a shared file that the PR base does not have yet', async () => {
+test('check skips a shared file that the PR head lacks, even when its base has it', async () => {
   const failures = [];
   await runCheck({
     files: [],
     copies: { '.github/pr-body.json': null, '.github/scripts/pr-body.js': 'drifted' },
-    missingOnBase: ['.github/pr-body.json'],
     core: { setFailed: (message) => failures.push(message) },
   });
 
@@ -276,19 +271,22 @@ test('check skips a shared file that the PR base does not have yet', async () =>
   assert.match(failures[0], /"\.github\/scripts\/pr-body\.js" does not match the llm-prompts-ci copy/);
 });
 
-test('check fails a PR that adds a drifted copy of a shared file the base does not have', async () => {
+test('check fails a PR that deletes or renames a shared file', async () => {
   const failures = [];
   await runCheck({
-    files: [],
-    copies: { '.github/pr-body.json': 'drifted' },
-    missingOnBase: ['.github/pr-body.json'],
+    files: [
+      { filename: '.github/pr-body.json', status: 'removed' },
+      { filename: 'docs/agents.md', status: 'renamed', previous_filename: '.github/AGENTS.shared.md' },
+    ],
+    copies: { '.github/pr-body.json': null, '.github/AGENTS.shared.md': null },
     core: { setFailed: (message) => failures.push(message) },
   });
 
   assert.equal(failures.length, 1);
-  assert.match(failures[0], /"\.github\/pr-body\.json" does not match the llm-prompts-ci copy/);
+  assert.match(failures[0], /"\.github\/pr-body\.json" is deleted, but llm-prompts-ci shares it/);
+  assert.match(failures[0], /"\.github\/AGENTS\.shared\.md" is deleted, but llm-prompts-ci shares it/);
 });
 
-test('check rejects when reading the base copy fails for a reason other than a missing file', async () => {
-  await assert.rejects(runCheck({ files: [], copies: { '.github/pr-body.json': null }, baseError: 500 }), /Server Error/);
+test('check rejects when reading the PR copy fails for a reason other than a missing file', async () => {
+  await assert.rejects(runCheck({ files: [], headError: 500 }), /Server Error/);
 });
