@@ -244,6 +244,15 @@ test('without up-to-date paths no status is set', async () => {
   assert.deepEqual(args.statuses, []);
 });
 
+test('up-to-date statuses use the status client, not the automation token', async () => {
+  const args = upToDateSetup([pr(1)], { 1: ['README.md'] }, 1);
+  const statuses = [];
+  args.github.rest.repos.createCommitStatus = async () => { throw Object.assign(new Error('Resource not accessible by integration'), { status: 403 }); };
+  const statusGithub = { rest: { repos: { createCommitStatus: async ({ sha, state }) => { statuses.push([sha, state]); } } } };
+  await rebase({ ...args, upToDatePaths, statusGithub });
+  assert.deepEqual(statuses, [['oid1', 'success']]);
+});
+
 test('a PR outside the paths is up to date and never queued', async () => {
   const args = upToDateSetup([pr(1)], { 1: ['README.md'] }, 1);
   await rebase({ ...args, upToDatePaths });
