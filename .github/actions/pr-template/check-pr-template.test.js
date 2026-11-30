@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseTemplateSections, findBodyIssues, check } = require('./check-pr-template.js');
+const { parseTemplateSections, findBodyIssues } = require('../../scripts/pr-body.js');
+const { check } = require('./check-pr-template.js');
 
 const TEMPLATE = `## Summary
 
@@ -90,13 +91,22 @@ Users asked for it.
 const lines = (prefix, count) => Array.from({ length: count }, (_, i) => `+${prefix} ${i}`).join('\n');
 const MARKER = '<!-- pr-yappy-check -->\n';
 
-async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {} }) {
+const ROOT = path.join(__dirname, '..', '..', '..');
+
+async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {} }) {
   const calls = [];
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
   const github = {
     paginate: async (method) => (method === github.rest.pulls.listFiles ? files : comments),
     rest: {
       pulls: { listFiles: () => {}, get: async () => ({ data: { body } }) },
+      repos: {
+        getContent: async ({ path: file, ref }) => {
+          assert.equal(ref, 'head-sha');
+          if (copies[file] === null) throw Object.assign(new Error('Not Found'), { status: 404 });
+          return { data: copies[file] ?? fs.readFileSync(path.join(ROOT, file), 'utf8') };
+        },
+      },
       issues: {
         removeLabel: record('removeLabel', 'name'),
         addLabels: record('addLabels', 'labels'),
@@ -105,8 +115,8 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
       },
     },
   };
-  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user };
-  await check({ github, context: { repo: { owner: 'o', repo: 'r' }, payload: { pull_request } }, core });
+  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha' } };
+  await check({ github, context: { repo: { owner: 'o', repo }, payload: { pull_request } }, core });
   return calls;
 }
 
@@ -192,6 +202,14 @@ test('check passes a bot PR whose body ignores the template', async () => {
   assert.deepEqual(calls, []);
 });
 
+test('check skips the parity check on a bot PR with drifted copies', async () => {
+  const failures = [];
+  const copies = { '.github/pr-body.json': null, '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' };
+  const calls = await runCheck({ files: [], user: { type: 'Bot' }, copies, core: { setFailed: (message) => failures.push(message) } });
+
+  assert.deepEqual([calls, failures], [[], []]);
+});
+
 test('check fails a human PR with a blank body', async () => {
   for (const body of [null, '', ' \n']) {
     const failures = [];
@@ -216,4 +234,25 @@ test('check validates the live PR body, not the event payload body', async () =>
   assert.equal(failures.length, 1);
   assert.match(failures[0], /Missing section: "## Why"/);
   assert.deepEqual(calls.map(([name]) => name), ['createComment']);
+});
+
+test('check fails a PR whose shared PR body files differ from the llm-prompts-ci copies', async () => {
+  const failures = [];
+  await runCheck({
+    files: [],
+    copies: { '.github/PULL_REQUEST_TEMPLATE.md': '## What\n', '.github/pr-body.json': null },
+    core: { setFailed: (message) => failures.push(message) },
+  });
+
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /"\.github\/PULL_REQUEST_TEMPLATE\.md" does not match the llm-prompts-ci copy/);
+  assert.match(failures[0], /"\.github\/pr-body\.json" does not match the llm-prompts-ci copy/);
+  assert.doesNotMatch(failures[0], /pr-body\.js"/);
+});
+
+test('check compares no shared files on llm-prompts-ci itself', async () => {
+  const failures = [];
+  await runCheck({ files: [], repo: 'llm-prompts-ci', copies: { '.github/pr-body.json': null }, core: { setFailed: (message) => failures.push(message) } });
+
+  assert.deepEqual(failures, []);
 });

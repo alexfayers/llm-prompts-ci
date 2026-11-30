@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const { SHARED_FILES } = require('../actions/pr-template/check-pr-template.js');
 
 const ciWorkflow = fs.readFileSync(path.join(__dirname, '..', 'workflows', 'ci.yml'), 'utf8');
 
@@ -23,6 +24,14 @@ test('sync-shared-files.yml copies every tool path module to each repo folder', 
   for (const dir of ['src/llm_prompts', 'src/cline_hooks/state', 'src/mcp_memory']) {
     assert.ok(sync.includes(`paths-dir: ${dir}\n`), dir);
   }
+});
+
+test('sync-shared-files.yml copies every file the PR template check compares', () => {
+  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
+  for (const file of SHARED_FILES) {
+    assert.ok(sync.includes(`      - ${file}\n`), file);
+  }
+  assert.ok(sync.includes(`cp --parents ${SHARED_FILES.join(' ')} target/\n`));
 });
 
 test('paths-parity.yml compares the modules the sync copies', () => {
