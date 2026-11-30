@@ -122,7 +122,7 @@ function setUpToDate(github, repo, pr, upToDate) {
   return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : 'Waiting for the rebase queue' });
 }
 
-async function rebase({ github, context, core, upToDatePaths = '' }) {
+async function rebase({ github, context, core, upToDatePaths = '', statusGithub = github }) {
   const nodes = [];
   let cursor = null;
   do {
@@ -151,9 +151,9 @@ async function rebase({ github, context, core, upToDatePaths = '' }) {
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
     const ordered = prs.sort(oldestFirst);
-    const current = await advance({ github, context, core }, base, ordered, tracked, prefixes.length ? (pr) => setUpToDate(github, context.repo, pr, false) : async () => {});
+    const current = await advance({ github, context, core }, base, ordered, tracked, prefixes.length ? (pr) => setUpToDate(statusGithub, context.repo, pr, false) : async () => {});
     if (!prefixes.length) continue;
-    for (const pr of ordered) await setUpToDate(github, context.repo, pr, !queued.get(pr.number) || pr.number === current?.number);
+    for (const pr of ordered) await setUpToDate(statusGithub, context.repo, pr, !queued.get(pr.number) || pr.number === current?.number);
   }
 }
 

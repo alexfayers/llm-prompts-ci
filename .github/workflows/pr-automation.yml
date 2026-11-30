@@ -74,7 +74,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: write
-      statuses: read
+      statuses: write
     steps:
       - id: ci-bot
         uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
