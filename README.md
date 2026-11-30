@@ -46,7 +46,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 ## PR template
 
 - Callers run `pr-template.yml` with `workflow_call`. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
-- It also fails when the PR's `.github/PULL_REQUEST_TEMPLATE.md`, `.github/pr-body.json` or `.github/scripts/pr-body.js` differs from this repo's copy.
+- It also fails when the PR's `.github/PULL_REQUEST_TEMPLATE.md`, `.github/pr-body.json` or `.github/scripts/pr-body.js` differs from this repo's copy. It skips a file that neither the PR nor its base branch has yet.
 
 ## Upgrade smoke
 

@@ -80,16 +80,19 @@ async function findDriftedFiles(github, context) {
   if (context.repo.repo === CANONICAL_REPO) {
     return [];
   }
-  const ref = context.payload.pull_request.head.sha;
-  const drifted = [];
-  for (const file of SHARED_FILES) {
-    const copy = await github.rest.repos
+  const { head, base } = context.payload.pull_request;
+  const read = (file, ref) =>
+    github.rest.repos
       .getContent({ ...context.repo, path: file, ref, mediaType: { format: 'raw' } })
       .then(({ data }) => data, (error) => {
         if (error.status === 404) return null;
         throw error;
       });
-    if (copy !== fs.readFileSync(path.join(CANONICAL_ROOT, file), 'utf8')) {
+  const drifted = [];
+  for (const file of SHARED_FILES) {
+    const copy = await read(file, head.sha);
+    if (copy === fs.readFileSync(path.join(CANONICAL_ROOT, file), 'utf8')) continue;
+    if (copy !== null || (await read(file, base.sha)) !== null) {
       drifted.push(file);
     }
   }
