@@ -54,8 +54,11 @@ function commitStatuses(github, repo, pr) {
   return statusLists.get(pr);
 }
 
+const branchRules = (github, repo, branch) => github.paginate(github.rest.repos.getBranchRules, { ...repo, branch, per_page: 100 });
+const requiresUpToDate = async (github, repo, branch) => (await branchRules(github, repo, branch)).some(({ type, parameters }) => type === 'required_status_checks' && parameters.required_status_checks.some(({ context }) => context === UP_TO_DATE_CONTEXT));
+
 async function requiredResults(github, repo, pr) {
-  const rules = await github.paginate(github.rest.repos.getBranchRules, { ...repo, branch: pr.baseRefName, per_page: 100 });
+  const rules = await branchRules(github, repo, pr.baseRefName);
   if (rules.some(({ type, parameters }) => type === 'pull_request' && parameters.required_review_thread_resolution) && pr.reviewThreads.nodes.some(({ isResolved }) => !isResolved)) return 'failure';
   const required = rules.filter(({ type }) => type === 'required_status_checks').flatMap(({ parameters }) => parameters.required_status_checks).filter(({ context }) => context !== UP_TO_DATE_CONTEXT);
   if (!required.length) return 'success';
@@ -171,7 +174,7 @@ async function rebase({ github, context, core, upToDatePaths = '', statusGithub 
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
     const ordered = prs.sort(oldestFirst);
-    if (!prefixes.length) {
+    if (!prefixes.length && !await requiresUpToDate(github, context.repo, base)) {
       await advance({ github, context, core }, base, ordered, tracked, async () => {}, async () => false);
       continue;
     }
@@ -182,7 +185,7 @@ async function rebase({ github, context, core, upToDatePaths = '', statusGithub 
       await setUpToDate(statusGithub, context.repo, pr, false, await stalled(pr));
     };
     const current = await advance({ github, context, core }, base, ordered, tracked, markPending, stalled);
-    for (const pr of ordered.filter((pr) => pr.number !== current?.number && !marked.has(pr.number))) await setUpToDate(statusGithub, context.repo, pr, !current && !queued.get(pr.number), queued.get(pr.number) && await stalled(pr));
+    for (const pr of ordered.filter((pr) => pr.number !== current?.number && !marked.has(pr.number))) await setUpToDate(statusGithub, context.repo, pr, !current && !tracked(pr), tracked(pr) && await stalled(pr));
     if (!current) continue;
     const behind = await behindBy(github, context.repo, base, current);
     await setUpToDate(statusGithub, context.repo, current, behind === 0);
