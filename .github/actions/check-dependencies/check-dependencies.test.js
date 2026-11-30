@@ -32,7 +32,7 @@ test('open dependencies in every link style add the dependencies label and never
   const { github, context, core, calls } = fixture({ body, states });
   github.rest.repos.createCommitStatus = async ({ sha, context: name, state, description }) => calls.push([name, sha, state, description]);
   await check({ github, context, core });
-  assert.deepEqual(calls, [['dependencies', 'abc', 'pending', 'Waiting on o/r#1, a/b#2, c/d#3'], 'createLabel', ['addLabels', ['blocked:dependencies']], ['unblocked', 'abc', 'pending', 'Blocked by labels: blocked:dependencies']]);
+  assert.deepEqual(calls, ['createLabel', ['addLabels', ['blocked:dependencies']], ['unblocked', 'abc', 'pending', 'Blocked by labels: blocked:dependencies']]);
 });
 
 test('cleared dependencies remove the blocked label unless changes are requested', async () => {
@@ -88,12 +88,12 @@ test('removing a blocked label that is already gone does not fail', async () => 
   assert.deepEqual(calls, [['status', 'success']]);
 });
 
-test('an API error sets an error dependencies status and still fails', async () => {
+test('an API error sets no status and still fails', async () => {
   const { github, context, core, calls } = fixture({ body: 'Depends on #1' });
   github.rest.issues.get = async () => { throw new Error('boom'); };
   await assert.rejects(check({ github, context, core }), /boom/);
   assert.deepEqual(calls, []);
-  assert.deepEqual(github.dependencies, [['error', 'Dependency check failed to run']]);
+  assert.deepEqual(github.dependencies, []);
 });
 
 test('a manual run rechecks every open PR', async () => {
@@ -220,14 +220,14 @@ test('a PR review run rechecks only the PR matching its head sha, branch and rep
   assert.deepEqual(calls, []);
 });
 
-test('a release-please PR passes dependencies and skips links, labels, unblocked and dependents', async () => {
+test('a release-please PR sets unblocked from its labels and skips links, label changes and dependents', async () => {
   const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked:dependencies'], states: { 'o/r#1': 'open' } });
   Object.assign(context.payload, { action: 'synchronize' });
   context.payload.pull_request.head.ref = 'release-please--branches--main';
   const client = { ...getOctokit(), paginate: async () => calls.push('search') };
   await check({ github, context, core, getOctokit: () => client, token });
-  assert.deepEqual(calls, []);
-  assert.deepEqual(github.dependencies, [['success', 'No open dependencies']]);
+  assert.deepEqual(calls, [['status', 'pending']]);
+  assert.deepEqual(github.dependencies, []);
 });
 
 test('a closed release-please PR still rechecks the PRs that depend on it', async () => {

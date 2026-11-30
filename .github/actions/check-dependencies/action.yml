@@ -1,5 +1,5 @@
 name: Check dependencies
-description: Set a pending dependencies commit status and the blocked:dependencies label while "Depends on" or "Blocked by" links are open, and set the unblocked commit status from the PR's labels.
+description: Set the blocked:dependencies label while "Depends on" or "Blocked by" links are open, and set the unblocked commit status from the PR's labels.
 inputs:
   automation-token:
     description: Token that can search and dispatch events to the other repos, used to recheck their dependents when a PR or issue closes, and to remove the blocked:dependencies and blocked labels so CI re-runs. A private repo never dispatches to a public repo. In a private repo, the token must not reach any public repo.

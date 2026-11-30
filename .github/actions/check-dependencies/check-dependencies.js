@@ -3,21 +3,9 @@ const { findPullRequest, isReleasePr } = require('../pr-automation/sync-project-
 const { setUnblocked } = require('../blocked/blocked.js');
 const { DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock } = require('../pr-automation/label-conflicts.js');
 
-const DEPENDENCIES_CONTEXT = 'dependencies';
 const DISPATCH_EVENT = 'dependencies-recheck';
 const STATE_CHANGES = ['closed', 'reopened'];
-const NO_DEPENDENCIES = 'No open dependencies';
 const DEPENDENCY = /(?:depends on|blocked by)\s+(?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+)?(?:#|\/(?:pull|issues)\/)(\d+)/gi;
-
-async function setStatus(github, context, pr, state, description) {
-  await github.rest.repos.createCommitStatus({
-    ...context.repo,
-    sha: pr.head.sha,
-    context: DEPENDENCIES_CONTEXT,
-    state,
-    description,
-  });
-}
 
 async function canUnblock(github, context, delay, pr) {
   const current = await fetchPr(github, context, pr.number, delay);
@@ -48,7 +36,6 @@ async function evaluate({ github, removeClient, context, core, delay }, listed) 
   }
 
   const target = { owner, repo, issue_number: pr.number };
-  await setStatus(github, context, pr, open.length > 0 ? 'pending' : 'success', open.length > 0 ? `Waiting on ${open.join(', ')}` : NO_DEPENDENCIES);
   const names = pr.labels.map(({ name }) => name);
   if (open.length > 0) {
     if (!names.includes(DEPENDENCIES_LABEL.name)) {
@@ -123,7 +110,7 @@ async function dispatchCrossRepoDependents({ context, core, client }) {
 async function check({ github, context, core, getOctokit, token, delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const { pull_request: pull, action } = context.payload;
   if (pull && !STATE_CHANGES.includes(action) && isReleasePr(context)) {
-    await setStatus(github, context, pull, 'success', NO_DEPENDENCIES);
+    await setUnblocked({ github, repo: context.repo, sha: pull.head.sha, names: pull.labels.map(({ name }) => name) });
     return;
   }
   let failure;
@@ -132,7 +119,6 @@ async function check({ github, context, core, getOctokit, token, delay = (ms) =>
     try {
       await evaluate({ github, removeClient, context, core, delay }, pr);
     } catch (error) {
-      await setStatus(github, context, pr, 'error', 'Dependency check failed to run');
       failure ??= error;
     }
   }
