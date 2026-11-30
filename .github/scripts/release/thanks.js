@@ -1,5 +1,6 @@
 const { groupByScope, groupNewestVersion } = require('./scopes.js');
 const { RELEASE_BRANCH } = require('../constants.js');
+const { ownerLogin } = require('../../actions/pr-automation/tiers.js');
 const MARKER = '<!-- thanks -->';
 const PR_LINK = /\(\[#(\d+)\]\(([^)]+?)\/issues\/\1\)\)/;
 const CHANGELOG = 'CHANGELOG.md';
@@ -22,7 +23,7 @@ async function prCredits(github, { owner, repo, base, head }) {
       if (!merged_at) {
         continue;
       }
-      credits.set(number, isBot(user) || user.login === owner ? null : user.login);
+      credits.set(number, isBot(user) || user.login.toLowerCase() === ownerLogin({ owner }) ? null : user.login);
     }
   }
   return credits;

@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          repository: alexfayers/llm-prompts-ci
+          repository: ${{ github.repository_owner }}/llm-prompts-ci
           ref: main
           path: .shared-automation
       - id: download

@@ -10,6 +10,10 @@ on:
     types: [dependencies-recheck]
   workflow_call:
     secrets:
+      APP_CLIENT_ID:
+        required: false
+      APP_PRIVATE_KEY:
+        required: false
       CI_BOT_CLIENT_ID:
         required: false
       CI_BOT_PRIVATE_KEY:
@@ -29,8 +33,10 @@ jobs:
       - id: ci-bot
         uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
         with:
-          client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
+          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
           fallback-token: ${{ secrets.PROJECTS_TOKEN }}
           owner: ${{ github.repository_owner }}
       - uses: alexfayers/llm-prompts-ci/.github/actions/check-dependencies@main

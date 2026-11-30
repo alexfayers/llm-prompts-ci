@@ -1,12 +1,13 @@
 const { findPullRequest, CODEOWNER_REVIEW_CONTEXT: STATUS_CONTEXT } = require('./sync-project-status.js');
 const { copilotHold, isCopilotReview, copilotWaitAnswered } = require('./copilot-review.js');
 const { syncLabel, ensureLabel, PENDING_APPROVAL_LABEL } = require('./label-pr.js');
-const { APPROVAL_COMMENT, TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
+const { APPROVAL_COMMENT, ownerLogin, TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
 const { RELEASE_BRANCH, SHARED_FILES_BRANCH, RENOVATE_SAFE_BRANCHES } = require('../../scripts/constants.js');
 
 const SAFE_BOT_BRANCHES = {
   'renovate[bot]': RENOVATE_SAFE_BRANCHES,
   'alexfayers-auto-cd[bot]': [SHARED_FILES_BRANCH, RELEASE_BRANCH],
+  'llm-prompts-ci[bot]': [SHARED_FILES_BRANCH, RELEASE_BRANCH],
 };
 const IGNORED_REVIEW_STATES = ['COMMENTED', 'PENDING'];
 const WRITE_PERMISSIONS = ['admin', 'write'];
@@ -39,7 +40,7 @@ async function readCodeOwners(github, { owner, repo }, ref) {
     if (error.status === 404) return [];
     throw error;
   }
-  return parseCodeOwners(Buffer.from(data.content, 'base64').toString(), owner.toLowerCase());
+  return parseCodeOwners(Buffer.from(data.content, 'base64').toString(), ownerLogin({ owner }));
 }
 
 function parseCodeOwners(text, repoOwner) {
@@ -146,13 +147,13 @@ async function approvalHolds({ github, context, pr }, since) {
 
 /** Whether the repo owner's latest approval comment still holds. */
 async function ownerApproved({ github, context, pr, comments }) {
-  const approval = (await comments()).findLast((comment) => comment.user.login.toLowerCase() === context.repo.owner.toLowerCase() && isOwnerApproval(comment));
+  const approval = (await comments()).findLast((comment) => comment.user.login.toLowerCase() === ownerLogin(context.repo) && isOwnerApproval(comment));
   return Boolean(approval) && approvalHolds({ github, context, pr }, approval.created_at);
 }
 
 /** Whether a collaborator with write access, other than the author and the repo owner, approved by review or comment. */
 async function otherApproved({ github, context, pr, comments }) {
-  const excluded = [pr.user.login, context.repo.owner].map((login) => login.toLowerCase());
+  const excluded = [pr.user.login.toLowerCase(), ownerLogin(context.repo)];
   const reviews = (await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 })).filter((review) => !isCopilotReview(review));
   const latest = new Map(reviews.filter(({ state }) => !IGNORED_REVIEW_STATES.includes(state)).map((review) => [review.user.login.toLowerCase(), review]));
   const approvals = [...latest.values()].filter(({ state }) => state === 'APPROVED').map(({ user, submitted_at }) => [user.login.toLowerCase(), submitted_at]);
@@ -173,7 +174,7 @@ async function ownerTierLabels({ github, context, pr }) {
   const names = (pr.labels ?? []).map(({ name }) => name);
   if (!names.some((name) => Object.hasOwn(TIERS, name))) return names;
   const events = await github.paginate(github.rest.issues.listEvents, { ...context.repo, issue_number: pr.number, per_page: 100 });
-  const addedByOwner = (name) => events.findLast((event) => event.event === 'labeled' && event.label.name === name)?.actor?.login.toLowerCase() === context.repo.owner.toLowerCase();
+  const addedByOwner = (name) => events.findLast((event) => event.event === 'labeled' && event.label.name === name)?.actor?.login.toLowerCase() === ownerLogin(context.repo);
   return names.map((name) => (Object.hasOwn(TIERS, name) && !addedByOwner(name) ? 'review:non-owner' : name));
 }
 
@@ -189,8 +190,8 @@ async function evaluate({ github, context, core, pr }) {
   if (tier?.requestOwners) {
     const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
     const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
-    const extraRules = parseCodeOwners(process.env.REVIEW_OWNERS ?? '', context.repo.owner.toLowerCase());
-    const excluded = [pr.user.login, context.repo.owner].map((login) => login.toLowerCase());
+    const extraRules = parseCodeOwners(process.env.REVIEW_OWNERS ?? '', ownerLogin(context.repo));
+    const excluded = [pr.user.login.toLowerCase(), ownerLogin(context.repo)];
     const owners = [...new Set(files.flatMap(({ filename, previous_filename }) => [filename, previous_filename].filter(Boolean)).flatMap((path) => ownersOf(extraRules, path) ?? []))].filter((login) => !excluded.includes(login));
     return [state, description, owners, reviews];
   }
@@ -200,7 +201,7 @@ async function evaluate({ github, context, core, pr }) {
 
 /** Assigns the repo owner to a PR they authored, unless already assigned. A failure only warns, so the tier status is still set. */
 async function assignOwner({ github, context, core, pr }) {
-  const owner = context.repo.owner.toLowerCase();
+  const owner = ownerLogin(context.repo);
   if (pr.user.login.toLowerCase() !== owner || (pr.assignees ?? []).some(({ login }) => login.toLowerCase() === owner)) return;
   try {
     await github.rest.issues.addAssignees({ ...context.repo, issue_number: pr.number, assignees: [pr.user.login] });
@@ -241,7 +242,7 @@ async function unrequestOwners({ github, context, pr }) {
   if (!requested.length) {
     return;
   }
-  const repoOwner = context.repo.owner.toLowerCase();
+  const repoOwner = ownerLogin(context.repo);
   const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
   const paths = files.flatMap(({ filename, previous_filename }) => [filename, previous_filename].filter(Boolean));
   const ruleSets = [parseCodeOwners(process.env.REVIEW_OWNERS ?? '', repoOwner), await readCodeOwners(github, context.repo, pr.base.ref)];
