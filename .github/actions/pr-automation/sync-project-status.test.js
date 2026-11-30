@@ -78,6 +78,11 @@ test('the codeowner review gate runs on pull_request_review events', () => {
   assert.match(action, /- name: Codeowner review gate\n      if: \|[^]*?github.event_name == 'pull_request_review' \|\|[^]*?continue-on-error/);
 });
 
+test('the project status sync runs on PR comment events', () => {
+  const action = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8');
+  assert.match(action, /- name: Sync project status\n      if: \|[^]*?github.event_name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
+});
+
 const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
 const trackedGithub = () => {
   const queries = [];
