@@ -1,6 +1,8 @@
+const { groupByScope, groupNewestVersion } = require('./scopes.js');
 const MARKER = '<!-- thanks -->';
 const RELEASE_BRANCH = 'release-please--branches--main';
 const PR_LINK = /\(\[#(\d+)\]\(([^)]+?)\/issues\/\1\)\)/;
+const CHANGELOG = 'CHANGELOG.md';
 const CREDIT = / by @[\w-]+$/;
 
 function isBot(user) {
@@ -28,7 +30,7 @@ async function prCredits(github, { owner, repo, base, head }) {
 
 function annotate(body, credits) {
   const rest = (body ?? '').split(MARKER)[0].trimEnd();
-  return rest
+  return groupByScope(rest)
     .split('\n')
     .map((line) => {
       const match = line.match(PR_LINK);
@@ -42,6 +44,24 @@ function annotate(body, credits) {
       return login ? `${stripped} by @${login}` : stripped;
     })
     .join('\n');
+}
+
+async function groupChangelog(github, { owner, repo }) {
+  const params = { owner, repo, path: CHANGELOG, ref: RELEASE_BRANCH };
+  const { data } = await github.rest.repos.getContent(params);
+  const current = Buffer.from(data.content, 'base64').toString('utf8');
+  const content = groupNewestVersion(current);
+  if (content !== current) {
+    await github.rest.repos.createOrUpdateFileContents({
+      owner,
+      repo,
+      path: CHANGELOG,
+      branch: RELEASE_BRANCH,
+      sha: data.sha,
+      message: 'chore: group changelog by scope',
+      content: Buffer.from(content).toString('base64'),
+    });
+  }
 }
 
 async function thank({ github, core, owner, repo, releaseTag }) {
@@ -73,6 +93,11 @@ async function thank({ github, core, owner, repo, releaseTag }) {
       }
     } catch (error) {
       core.warning(`Could not credit release authors: ${error.message}`);
+    }
+    try {
+      await groupChangelog(github, { owner, repo });
+    } catch (error) {
+      core.warning(`Could not group the changelog: ${error.message}`);
     }
   }
 }
