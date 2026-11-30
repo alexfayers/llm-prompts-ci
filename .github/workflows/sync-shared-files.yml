@@ -49,7 +49,7 @@ jobs:
       - run: |
           touch "$CALLER"
           sed "s#uses: ./.github/workflows/pr-automation.yml#uses: $OWNER/llm-prompts-ci/.github/workflows/pr-automation.yml@main#" .github/workflows/project-automation.yml > caller.yml
-          awk 'FILENAME == ARGV[1] { if ($0 == "    with:") keep = 1; else if (!/^      /) keep = 0; if (keep) inputs = inputs $0 "\n"; next } { print } /^    uses: / { printf "%s", inputs }' "$CALLER" caller.yml > caller.new
+          node .github/scripts/keep-with-inputs.js caller.yml "$CALLER" > caller.new
           mv caller.new "$CALLER"
         env:
           OWNER: ${{ github.repository_owner }}

@@ -11,6 +11,10 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 ## Shared files
 
 - `.github/instructions/*.instructions.md` are synced to llm-prompts, cline-hooks and mcp-memory by `sync-shared-files.yml`. `review-instructions-parity.yml` checks the copies match.
+- `sync-shared-files.yml` replaces each caller's `project-automation.yml` with this repo's copy through `.github/scripts/keep-with-inputs.js`.
+  - The script keeps every `with:` input of every job. It keeps an `on:` event or the `concurrency` block of the caller only when a line that is exactly `# keep` sits directly above it.
+  - It takes the template's copy of every other block. It exits non-zero when the caller has an unmarked `on:` event that the template lacks, or an unmarked `concurrency` block when the template has none.
+  - Before the template removes a trigger or the `concurrency` block that callers still have, edit each caller by hand to remove it first. Otherwise the sync fails.
 
 ## Blocked PRs
 
