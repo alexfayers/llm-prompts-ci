@@ -48,7 +48,7 @@ jobs:
           fi
 
       - uses: astral-sh/setup-uv@v10.4.0
-      - uses: alexfayers/llm-prompts-ci/.github/actions/setup-just@main
+      - uses: llm-prompts/llm-prompts-ci/.github/actions/setup-just@main
       - uses: actions/setup-node@v7
         with:
           node-version-file: ${{ runner.temp }}/.node-version

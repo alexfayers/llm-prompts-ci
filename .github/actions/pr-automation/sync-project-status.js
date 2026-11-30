@@ -1,8 +1,8 @@
 const { RELEASE_BRANCH_PREFIX } = require('../../scripts/constants.js');
 
-// Re-derive these IDs with: gh project field-list 4 --owner alexfayers --format json
-const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
-const STATUS_FIELD_ID = 'PVTSSF_lAHOAuJVkc4Bg4S7zhf2L34';
+// Re-derive these IDs with: gh project field-list 1 --owner llm-prompts --format json
+const PROJECT_ID = 'PVT_kwDOFaWrSc4Bt8Y6';
+const STATUS_FIELD_ID = 'PVTSSF_lADOFaWrSc4Bt8Y6zhsDQ8w';
 const STATUS_OPTION = {
   IN_PROGRESS: '47fc9ee4',
   REVIEW: '432b1b61',
@@ -173,4 +173,4 @@ async function sync({ github, context, core }) {
   await syncPr(github, context.repo, pr);
 }
 
-module.exports = { findPullRequest, findPr, isReleasePr, fetchPr, isBlocked, REVIEWS, CODEOWNER_REVIEW_CONTEXT, writerReviews, changesRequested, hasReviewRequirements, resolveStatus, setStatus, sync };
+module.exports = { PROJECT_ID, findPullRequest, findPr, isReleasePr, fetchPr, isBlocked, REVIEWS, CODEOWNER_REVIEW_CONTEXT, writerReviews, changesRequested, hasReviewRequirements, resolveStatus, setStatus, sync };

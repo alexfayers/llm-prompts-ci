@@ -22,7 +22,7 @@ excludeAgent: "cloud-agent"
 ## Scope
 
 - Comment only on a finding backed by a file, a caller, a test or a CI result. Cite it.
-- Verify claims about sibling repos by reading `alexfayers/<repo>` with the GitHub MCP tools.
+- Verify claims about sibling repos by reading `llm-prompts/<repo>` with the GitHub MCP tools.
 - Before calling a file loaded or unused, read its loader. Before calling arguments out of order, read the command's usage. Cite it.
 
 ## Severity

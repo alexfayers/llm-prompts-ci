@@ -2,10 +2,7 @@ name: PR automation
 description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approved comment, assign the repo owner to their own review:owner PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
 inputs:
   automation-token:
-    description: Token for enabling auto-merge and for removing blocked labels. Unlike github.token, it makes these changes start new workflow runs. In a private repo, scope the token to that repo only.
-    required: true
-  projects-token:
-    description: Token for the Project GraphQL status sync. In a private repo, scope the token to that repo only.
+    description: Token for enabling auto-merge, for removing blocked labels and for the Project GraphQL status sync. Unlike github.token, it makes these changes start new workflow runs. In a private repo, scope the token to that repo only.
     required: true
   github-token:
     description: Token used for labeling the PR and reading repo contents.
@@ -155,7 +152,7 @@ runs:
     - name: Sync project status
       if: |
         inputs.project == 'true' &&
-        inputs.projects-token != '' &&
+        inputs.automation-token != '' &&
         !github.event.repository.private &&
         (github.event_name == 'schedule' ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
@@ -169,7 +166,7 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       with:
         retries: 3
-        github-token: ${{ inputs.projects-token }}
+        github-token: ${{ inputs.automation-token }}
         script: |
           const { sync } = require(`${process.env.ACTION_PATH}/sync-project-status.js`)
           await sync({ github, context, core })

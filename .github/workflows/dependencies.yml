@@ -18,8 +18,6 @@ on:
         required: false
       CI_BOT_PRIVATE_KEY:
         required: false
-      PROJECTS_TOKEN:
-        required: false
 
 jobs:
   check-dependencies:
@@ -31,14 +29,13 @@ jobs:
       pull-requests: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: llm-prompts/llm-prompts-ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
           owner: ${{ github.repository_owner }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/check-dependencies@main
+      - uses: llm-prompts/llm-prompts-ci/.github/actions/check-dependencies@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}

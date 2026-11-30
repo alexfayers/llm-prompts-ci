@@ -1,5 +1,5 @@
 name: App token
-description: Mint a GitHub App installation token in a public repo, falling back to a given token when the app is not configured or minting fails. Never mints in a private repo.
+description: Mint a GitHub App installation token in a public repo. Returns an empty token when the app is not configured or minting fails. Never mints in a private repo.
 inputs:
   client-id:
     description: Client ID of the GitHub App.
@@ -13,9 +13,6 @@ inputs:
   fallback-private-key:
     description: Private key of the GitHub App used when client-id or private-key is empty.
     required: false
-  fallback-token:
-    description: Token returned when no app token is minted.
-    required: false
   owner:
     description: Owner of the app installation. Set it, without repositories, to reach every repo the app is installed on.
     required: false
@@ -24,8 +21,8 @@ inputs:
     required: false
 outputs:
   token:
-    description: The app installation token, or the fallback token.
-    value: ${{ steps.mint.outputs.token || inputs.fallback-token }}
+    description: The app installation token, or empty when none is minted.
+    value: ${{ steps.mint.outputs.token }}
 runs:
   using: composite
   steps:

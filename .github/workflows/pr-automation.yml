@@ -33,8 +33,6 @@ on:
         required: false
       CI_BOT_PRIVATE_KEY:
         required: false
-      PROJECTS_TOKEN:
-        required: true
 
 jobs:
   automate:
@@ -48,17 +46,16 @@ jobs:
       statuses: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: llm-prompts/llm-prompts-ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/pr-automation@main
+          owner: ${{ github.repository_owner }}
+      - uses: llm-prompts/llm-prompts-ci/.github/actions/pr-automation@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
-          projects-token: ${{ secrets.PROJECTS_TOKEN }}
           github-token: ${{ github.token }}
           project: ${{ inputs.project }}
           review-owners: ${{ inputs.review-owners }}
@@ -83,14 +80,13 @@ jobs:
       statuses: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: llm-prompts/llm-prompts-ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/rebase-queue@main
+      - uses: llm-prompts/llm-prompts-ci/.github/actions/rebase-queue@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
           up-to-date-paths: ${{ inputs.up-to-date-paths }}

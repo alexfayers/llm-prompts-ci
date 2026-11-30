@@ -229,7 +229,7 @@ test('check fails a human PR with a blank body', async () => {
 test('the workflow checks own PRs and caller PRs with the trusted job', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/pr-template.yml'), 'utf8');
   assert.match(workflow, /^on:\n  workflow_call:\n  pull_request_target:\n    types: \[opened, reopened, edited, ready_for_review, synchronize\]\n/m);
-  assert.match(workflow, /      - uses: actions\/checkout@v7\n      - uses: alexfayers\/llm-prompts-ci\/\.github\/actions\/pr-template@main\n/);
+  assert.match(workflow, /      - uses: actions\/checkout@v7\n      - uses: llm-prompts\/llm-prompts-ci\/\.github\/actions\/pr-template@main\n/);
 });
 
 test('check validates the live PR body, not the event payload body', async () => {

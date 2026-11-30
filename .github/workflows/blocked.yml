@@ -12,4 +12,4 @@ jobs:
       pull-requests: read
       statuses: write
     steps:
-      - uses: alexfayers/llm-prompts-ci/.github/actions/blocked@main
+      - uses: llm-prompts/llm-prompts-ci/.github/actions/blocked@main
