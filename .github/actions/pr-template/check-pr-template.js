@@ -7,7 +7,7 @@ const MARKER = '<!-- pr-template-check -->';
 const YAPPY_MARKER = '<!-- pr-yappy-check -->';
 const CANONICAL_REPO = 'llm-prompts-ci';
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
-const SHARED_FILES = ['.github/PULL_REQUEST_TEMPLATE.md', '.github/pr-body.json', '.github/scripts/pr-body.js'];
+const SHARED_FILES = ['.github/PULL_REQUEST_TEMPLATE.md', '.github/pr-body.json', '.github/scripts/pr-body.js', '.github/AGENTS.shared.md'];
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-]tests?\.[^/]+$/;
 
 function countLines(files) {
