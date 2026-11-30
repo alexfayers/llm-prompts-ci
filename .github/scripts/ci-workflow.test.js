@@ -32,6 +32,14 @@ test('sync-shared-files.yml copies every tool path module to each repo folder', 
   }
 });
 
+test('sync-shared-files.yml writes the Copilot setup steps and ignores their checkouts', () => {
+  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
+  for (const file of ['templates/copilot-setup-steps.yml', '.github/scripts/copilot-setup-steps.js']) {
+    assert.ok(sync.includes(`      - ${file}\n`), file);
+  }
+  assert.ok(sync.includes('run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target\n'));
+});
+
 test('sync-shared-files.yml copies every file the PR template check compares', () => {
   const sync = read('.github', 'workflows', 'sync-shared-files.yml');
   for (const file of SHARED_FILES) {

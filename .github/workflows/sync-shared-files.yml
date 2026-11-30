@@ -14,6 +14,8 @@ on:
       - templates/release-please-config.json
       - templates/paths/*.py
       - templates/paths/tests/*.py
+      - templates/copilot-setup-steps.yml
+      - .github/scripts/copilot-setup-steps.js
       - .github/workflows/project-automation.yml
       - .github/workflows/sync-shared-files.yml
       - .github/repos.json
@@ -75,6 +77,9 @@ jobs:
       - run: sed "s/__REPO__/$REPO/" templates/release-please-config.json > target/release-please-config.json
         env:
           REPO: ${{ matrix.repo }}
+      - run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target
+        env:
+          REPO: ${{ matrix.repo }}
       - run: |
           touch "$CALLER"
           sed "s#uses: ./.github/workflows/pr-automation.yml#uses: $OWNER/llm-prompts-ci/.github/workflows/pr-automation.yml@main#" .github/workflows/project-automation.yml > caller.yml
@@ -101,6 +106,7 @@ jobs:
             - Copy the Node version from llm-prompts-ci to `.node-version`.
             - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
             - Copy the path migration test from llm-prompts-ci to `tests/`.
+            - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of llm-prompts-ci to `.deps/`, which `.gitignore` lists.
             - Copy the project automation caller from llm-prompts-ci. Keep this repo's own inputs to it.
 
             ## Why
