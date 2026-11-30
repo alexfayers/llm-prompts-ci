@@ -244,6 +244,18 @@ test('without up-to-date paths no status is set', async () => {
   assert.deepEqual(args.statuses, []);
 });
 
+test('without up-to-date paths a base that requires the status queues every PR', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], {}, 0);
+  args.github.rest.pulls = undefined;
+  const paginate = args.github.paginate;
+  args.github.paginate = async (endpoint, options) => endpoint === 'rules'
+    ? [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'up-to-date' }] } }]
+    : paginate(endpoint, options);
+  await rebase(args);
+  assert.deepEqual(args.calls, [['claim', 1]]);
+  assert.deepEqual(args.statuses.map(([sha, , state]) => [sha, state]), [['oid2', 'pending'], ['oid1', 'success']]);
+});
+
 test('up-to-date statuses use the status client, not the automation token', async () => {
   const args = upToDateSetup([pr(1)], { 1: ['README.md'] }, 1);
   const statuses = [];

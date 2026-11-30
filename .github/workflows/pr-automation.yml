@@ -20,7 +20,7 @@ on:
           /src/*/prompts/pi/
           /src/*/prompts/**/rules/hooks*.md
       up-to-date-paths:
-        description: Newline-separated path prefixes. A PR that changes one of them gets the up-to-date status and merges only when current with its base. Empty turns the status off.
+        description: Newline-separated path prefixes. A PR that changes one of them gets the up-to-date status and merges only when current with its base. Empty turns the status off, unless the base branch rules require it. Then every PR gets it.
         required: false
         type: string
         default: ''
