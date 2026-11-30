@@ -1,16 +1,25 @@
 const BLOCKED = 'blocked';
 const REASON_PREFIX = `${BLOCKED}:`;
+const UNBLOCKED_CONTEXT = 'unblocked';
 
 function isBlockedLabel(name) {
   return name === BLOCKED || (name.startsWith(REASON_PREFIX) && name.slice(REASON_PREFIX.length).trim() !== '');
 }
 
-function report({ context, core, failWhenBlocked = false }) {
-  const blocking = (context.payload.pull_request?.labels ?? []).map(({ name }) => name).filter(isBlockedLabel);
-  core.setOutput('blocked', String(blocking.length > 0));
-  if (failWhenBlocked && blocking.length > 0) {
-    core.setFailed(`Blocked by labels: ${blocking.join(', ')}`);
-  }
+async function setUnblocked({ github, repo, sha, names }) {
+  const blocking = names.filter(isBlockedLabel);
+  await github.rest.repos.createCommitStatus({
+    ...repo,
+    sha,
+    context: UNBLOCKED_CONTEXT,
+    state: blocking.length > 0 ? 'pending' : 'success',
+    description: blocking.length > 0 ? `Blocked by labels: ${blocking.join(', ')}` : 'No blocked labels',
+  });
 }
 
-module.exports = { report, isBlockedLabel, REASON_PREFIX };
+async function syncUnblocked({ github, repo, number }) {
+  const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
+  await setUnblocked({ github, repo, sha: pr.head.sha, names: pr.labels.map(({ name }) => name) });
+}
+
+module.exports = { setUnblocked, syncUnblocked, isBlockedLabel, REASON_PREFIX };

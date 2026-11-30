@@ -55,11 +55,14 @@ function blockedFixture({ reviewDecision = null, reviews = [], labels = [], even
     }),
     rest: {
       issues,
+      pulls: { get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) },
+      repos: { createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) },
     },
   };
+  const statuses = [];
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7 } } };
   const core = { info() {}, warning: (message) => calls.push(['warning', message]) };
-  return { github, removeClient, context, core, calls };
+  return { github, removeClient, context, core, calls, statuses };
 }
 
 const changesLabelled = [['createLabel', 'blocked:changes-requested'], ['addLabels', ['blocked:changes-requested']]];
@@ -76,6 +79,12 @@ test('only a reviewer with push access requesting changes labels a PR without a 
     await labelBlocked({ github, context, core });
     assert.deepEqual(calls, expected, String(canPush));
   }
+});
+
+test('an open PR gets its unblocked status from its live labels', async () => {
+  const { github, context, core, statuses } = blockedFixture({ labels: ['blocked'] });
+  await labelBlocked({ github, context, core });
+  assert.deepEqual(statuses, [['unblocked', 'head7', 'pending']]);
 });
 
 test('already-labelled blocked PR is left alone', async () => {

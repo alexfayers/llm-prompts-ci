@@ -1,34 +1,23 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { report } = require('./blocked.js');
+const { syncUnblocked } = require('./blocked.js');
 
-function run(payload, failWhenBlocked = false) {
-  const outputs = {};
-  const failures = [];
-  report({ context: { payload }, core: { setOutput: (name, value) => { outputs[name] = value; }, setFailed: (message) => failures.push(message) }, failWhenBlocked });
-  return failWhenBlocked ? failures : outputs.blocked;
+async function run(...names) {
+  const statuses = [];
+  const github = { rest: {
+    pulls: { get: async ({ pull_number }) => ({ data: { head: { sha: `sha${pull_number}` }, labels: names.map((name) => ({ name })) } }) },
+    repos: { createCommitStatus: async ({ owner, repo, sha, context, state, description }) => statuses.push({ owner, repo, sha, context, state, description }) },
+  } };
+  await syncUnblocked({ github, repo: { owner: 'o', repo: 'r' }, number: 7 });
+  return statuses;
 }
 
-const pr = (...names) => ({ pull_request: { labels: names.map((name) => ({ name })) } });
+test('a PR with blocked labels gets a pending unblocked status naming them', async () => {
+  assert.deepEqual(await run('blocked', 'area', 'blocked:conflicts'), [{ owner: 'o', repo: 'r', sha: 'sha7', context: 'unblocked', state: 'pending', description: 'Blocked by labels: blocked, blocked:conflicts' }]);
+});
 
-for (const [labels, blocked] of [
-  [['blocked'], 'true'],
-  [['area', 'blocked:conflicts'], 'true'],
-  [[], 'false'],
-  [['blocked:'], 'false'],
-  [['blocked: '], 'false'],
-  [['blockedx', 'not-blocked', 'Blocked'], 'false'],
-]) {
-  test(`labels [${labels}] report blocked=${blocked}`, () => {
-    assert.equal(run(pr(...labels)), blocked);
+for (const labels of [[], ['area'], ['blocked:'], ['blocked: '], ['blockedx', 'not-blocked', 'Blocked']]) {
+  test(`labels [${labels}] give a success unblocked status`, async () => {
+    assert.deepEqual((await run(...labels)).map(({ state, description }) => [state, description]), [['success', 'No blocked labels']]);
   });
 }
-
-test('an event without a PR is not blocked', () => {
-  assert.equal(run({}), 'false');
-});
-
-test('failWhenBlocked fails only a blocked PR, naming its blocked labels', () => {
-  assert.deepEqual(run(pr('blocked', 'blocked:deps', 'area'), true), ['Blocked by labels: blocked, blocked:deps']);
-  assert.deepEqual(run(pr('area'), true), []);
-});

@@ -1,23 +1,13 @@
 name: Blocked
-description: Report whether the event's PR has a blocked label, either "blocked" or "blocked:<reason>". Reads only the event payload.
-inputs:
-  fail-when-blocked:
-    description: Set to "true" to fail the step when the PR has a blocked label.
-    required: false
-    default: 'false'
-outputs:
-  blocked:
-    description: '"true" when the PR has a blocked label, otherwise "false".'
-    value: ${{ steps.report.outputs.blocked }}
+description: Set the "unblocked" commit status on the event's PR head. It is pending while the PR has a blocked label, either "blocked" or "blocked:<reason>", and success otherwise.
 runs:
   using: composite
   steps:
-    - id: report
-      uses: actions/github-script@v9
+    - uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
-        FAIL_WHEN_BLOCKED: ${{ inputs.fail-when-blocked }}
       with:
+        retries: 3
         script: |
-          const { report } = require(`${process.env.ACTION_PATH}/blocked.js`)
-          report({ context, core, failWhenBlocked: process.env.FAIL_WHEN_BLOCKED === 'true' })
+          const { syncUnblocked } = require(`${process.env.ACTION_PATH}/blocked.js`)
+          await syncUnblocked({ github, repo: context.repo, number: context.payload.pull_request.number })

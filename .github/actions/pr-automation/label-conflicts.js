@@ -1,10 +1,11 @@
 const { BLOCKED_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL, removeLabel, labelledByBot, blockedLabel, syncLabel } = require('./label-pr.js');
 const { REVIEWS, writerReviews, changesRequested } = require('./sync-project-status.js');
 const { ACTIVE_LABEL } = require('./rebase-prs.js');
+const { syncUnblocked } = require('../blocked/blocked.js');
 
 const CONFLICTS_LABEL = blockedLabel('conflicts', 'Merge conflicts with the base branch');
 const CHECKS_LABEL = blockedLabel('checks', 'A required check failed');
-const DEPENDENCIES_CONTEXT = 'dependencies';
+const DEPENDENCIES_LABEL = blockedLabel('dependencies', 'Open dependencies');
 const MERGEABLE_ATTEMPTS = 5;
 const MERGEABLE_DELAY_MS = 3000;
 const FAILED_CONCLUSIONS = ['failure', 'timed_out'];
@@ -36,11 +37,6 @@ async function requiredCheckFailed(github, repo, { head, base }) {
   return [...newest.values()].some(({ conclusion }) => FAILED_CONCLUSIONS.includes(conclusion));
 }
 
-async function dependenciesPending(github, repo, sha) {
-  const { data } = await github.rest.repos.listCommitStatusesForRef({ ...repo, ref: sha });
-  return data.find(({ context }) => context === DEPENDENCIES_CONTEXT)?.state === 'pending';
-}
-
 function clearsBlock(pr, failed) {
   return pr.mergeable === 'MERGEABLE' && !failed && !changesRequested(pr, writerReviews(pr));
 }
@@ -63,9 +59,10 @@ async function labelConflicts({ github, removeClient = github, context, core, de
       await syncLabel({ github, removeClient, core, target, names, label: CONFLICTS_LABEL, active: pr.mergeable === 'CONFLICTING' });
     }
     await syncLabel({ github, removeClient, core, target, names, label: CHECKS_LABEL, active: failed });
-    if (names.includes(BLOCKED_LABEL.name) && clearsBlock(pr, failed) && await labelledByBot(github, target, BLOCKED_LABEL.name) && !await dependenciesPending(github, repo, listed.head.sha)) {
+    if (names.includes(BLOCKED_LABEL.name) && clearsBlock(pr, failed) && await labelledByBot(github, target, BLOCKED_LABEL.name) && !names.includes(DEPENDENCIES_LABEL.name)) {
       await removeLabel(removeClient, core, target, BLOCKED_LABEL.name);
     }
+    await syncUnblocked({ github, repo, number });
   }
 }
 
@@ -77,4 +74,4 @@ async function clearStateLabels({ removeClient, context, core }) {
   }
 }
 
-module.exports = { labelConflicts, clearStateLabels, DEPENDENCIES_CONTEXT, dependenciesPending, fetchPr, requiredCheckFailed, clearsBlock };
+module.exports = { labelConflicts, clearStateLabels, DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock };
