@@ -277,7 +277,64 @@ test('a second PR in the paths waits and the up-to-date status is not a required
     : paginate(endpoint, options);
   await rebase({ ...args, upToDatePaths });
   assert.deepEqual(args.calls, [['claim', 1]]);
-  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid1', 'success'], ['oid2', 'pending'], ['oid3', 'success']]);
+  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid2', 'pending'], ['oid3', 'pending'], ['oid1', 'success']]);
+});
+
+test('the selected PR in the paths stays pending when the base moves before its success is set', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['README.md'] }, 0);
+  args.github.rest.repos.compareCommitsWithBasehead = async () => ({ data: { behind_by: args.statuses.length ? 1 : 0 } });
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid2', 'pending'], ['oid1', 'pending']]);
+  assert.deepEqual(args.calls, [['claim', 1], ['update', 'id1']]);
+});
+
+test('the hold ends when the selected PR in the paths stops qualifying', async () => {
+  const args = upToDateSetup([pr(1, { labels: active }), pr(2)], { 1: ['src/prompts/a.md'], 2: ['README.md'] }, 0);
+  const paginate = args.github.paginate;
+  args.github.paginate = async (endpoint, options) => endpoint === 'checks' && options.ref === 'oid1'
+    ? [{ name: 'test', status: 'in_progress', conclusion: null }]
+    : paginate(endpoint, options);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, []);
+  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid1', 'pending'], ['oid2', 'success']]);
+});
+
+const upToDateStatus = (id, state, minutes, description) => ({ id, context: 'up-to-date', state, description, created_at: new Date(Date.now() - minutes * 60000).toISOString() });
+
+function withUpToDateStatuses(args, statuses) {
+  const paginate = args.github.paginate;
+  args.statusReads = 0;
+  args.github.paginate = async (endpoint, options) => endpoint === 'statuses' && options.ref === 'oid1' ? (args.statusReads++, statuses) : paginate(endpoint, options);
+}
+
+test('a selected PR in the paths that held success too long is released with a retry message', async () => {
+  for (const [minutes, calls, statuses] of [
+    [29, [], [['oid2', 'pending', 'Waiting for the rebase queue'], ['oid3', 'pending', 'Waiting for the rebase queue'], ['oid1', 'success', 'Up to date with the base branch']]],
+    [31, [['release', 1], ['claim', 3]], [['oid1', 'pending', 'Held too long, push to retry'], ['oid2', 'pending', 'Waiting for the rebase queue'], ['oid3', 'success', 'Up to date with the base branch']]],
+  ]) {
+    const args = upToDateSetup([pr(1, { labels: active }), pr(2), pr(3)], { 1: ['src/prompts/a.md'], 2: ['README.md'], 3: ['docs/c.md'] }, 0);
+    withUpToDateStatuses(args, [upToDateStatus(2, 'success', 0), upToDateStatus(1, 'success', minutes)]);
+    await rebase({ ...args, upToDatePaths });
+    assert.deepEqual(args.calls, calls, String(minutes));
+    assert.deepEqual(args.statuses.map(([sha, , status, description]) => [sha, status, description]), statuses, String(minutes));
+    assert.equal(args.statusReads, 1, String(minutes));
+  }
+});
+
+test('the hold limit counts from the latest unbroken run of successes', async () => {
+  const args = upToDateSetup([pr(1, { labels: active }), pr(2)], { 1: ['src/prompts/a.md'], 2: ['README.md'] }, 0);
+  withUpToDateStatuses(args, [upToDateStatus(4, 'success', 0), upToDateStatus(3, 'success', 10), upToDateStatus(2, 'pending', 35), upToDateStatus(1, 'success', 40)]);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, []);
+  assert.deepEqual(args.statuses.map(([sha, , status]) => [sha, status]), [['oid2', 'pending'], ['oid1', 'success']]);
+});
+
+test('a PR released for holding too long stays skipped on the same head', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['docs/b.md'] }, 0);
+  withUpToDateStatuses(args, [upToDateStatus(2, 'pending', 20, 'Held too long, push to retry'), upToDateStatus(1, 'success', 60)]);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 2]]);
+  assert.deepEqual(args.statuses.map(([sha, , status, description]) => [sha, status, description]), [['oid1', 'pending', 'Held too long, push to retry'], ['oid2', 'success', 'Up to date with the base branch']]);
 });
 
 test('a released PR is set pending before its label is removed', async () => {
