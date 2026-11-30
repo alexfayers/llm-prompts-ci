@@ -62,6 +62,22 @@ test('a workflow run with no matching PR or more than one finds none', async () 
   assert.equal(await lookup([listed(1), listed(2)]), undefined);
 });
 
+test('a PR comment event loads the PR with pulls.get', async () => {
+  const github = { rest: { pulls: { get: async ({ pull_number }) => ({ data: { number: pull_number, labels: ['fresh'] } }) } } };
+  const repo = { owner: 'o', repo: 'r' };
+  assert.deepEqual(await findPullRequest(github, { payload: { issue: { number: 8 } }, repo }), { number: 8, labels: ['fresh'] });
+});
+
+test('a PR review event uses the payload PR', async () => {
+  const pull_request = { number: 9, labels: ['fresh'] };
+  assert.equal(await findPullRequest({}, { payload: { pull_request, review: { state: 'approved' } }, repo: { owner: 'o', repo: 'r' } }), pull_request);
+});
+
+test('the codeowner review gate runs on pull_request_review events', () => {
+  const action = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8');
+  assert.match(action, /- name: Codeowner review gate\n      if: \|[^]*?github.event_name == 'pull_request_review' \|\|[^]*?continue-on-error/);
+});
+
 const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
 const trackedGithub = () => {
   const queries = [];

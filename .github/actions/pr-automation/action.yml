@@ -1,5 +1,5 @@
 name: PR automation
-description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the owner review in that status when the repo owner added the owner-reviewed label after the latest push, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
+description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approved comment, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
 inputs:
   automation-token:
     description: Token for enabling auto-merge and for removing blocked labels. Unlike github.token, it makes these changes start new workflow runs. In a private repo, scope the token to that repo only.
@@ -38,6 +38,8 @@ runs:
     - name: Codeowner review gate
       if: |
         (github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "reopened", "synchronize", "ready_for_review", "converted_to_draft", "edited", "labeled", "unlabeled", "review_requested", "review_request_removed", "auto_merge_enabled"]'), github.event.action)) ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
+        github.event_name == 'pull_request_review' ||
         (github.event_name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name))
       continue-on-error: true
       uses: actions/github-script@v9

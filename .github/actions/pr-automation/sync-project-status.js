@@ -97,6 +97,9 @@ async function setStatus(github, pr, optionId) {
 }
 
 async function findPullRequest(github, { payload, repo }) {
+  if (payload.issue) {
+    return (await github.rest.pulls.get({ ...repo, pull_number: payload.issue.number })).data;
+  }
   if (payload.pull_request) {
     return payload.pull_request;
   }
