@@ -81,6 +81,13 @@ for (const [name, pattern] of [
   });
 }
 
+test('every unreviewed Renovate group in default.json has a safe branch in constants.js', () => {
+  const { packageRules } = JSON.parse(read('default.json'));
+  const slugs = packageRules.filter((rule) => rule.groupSlug && !rule.addLabels?.includes('needs-review')).map((rule) => `renovate/${rule.groupSlug}`);
+  assert.ok(slugs.length > 0);
+  for (const slug of slugs) assert.ok(constants.RENOVATE_SAFE_BRANCHES.includes(slug), slug);
+});
+
 test('hide-outdated-copilot-reviews.yml names the Copilot reviewer without a download', () => {
   const hide = read('.github', 'workflows', 'hide-outdated-copilot-reviews.yml');
   assert.match(hide, new RegExp(`^ {10}AUTHOR: ${constants.COPILOT_REVIEWER.replace(/[[\]]/g, '\\$&')}$`, 'm'));
