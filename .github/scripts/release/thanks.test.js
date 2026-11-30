@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { thank } = require('./thanks.js');
+const { owner: OWNER } = require('../../review.json');
 
 const human = (login) => ({ login, type: 'User' });
 const merged = (user, number) => ({ user, merged_at: '2026-01-01T00:00:00Z', number });
@@ -49,13 +50,13 @@ function changelogLine(number, summary) {
   return `* **deps:** ${summary} ([#${number}](https://github.com/o/r/issues/${number})) ([650178f](https://github.com/o/r/commit/650178f))`;
 }
 
-test('credits each changelog line with its PR author, skipping bots and the repo owner', async () => {
+test('credits each changelog line with its PR author, skipping bots and the review.json owner of an org repo', async () => {
   const body = [changelogLine(489, 'update x'), changelogLine(490, 'fix y'), changelogLine(491, 'tidy z')].join('\n');
   const github = fakeGithub({
     pr: { number: 9, body },
     commits: {
       a: [merged(human('alice'), 489)],
-      b: [merged(human('o'), 490)],
+      b: [merged(human(OWNER.toUpperCase()), 490)],
       c: [merged({ login: 'renovate[bot]', type: 'Bot' }, 491)],
     },
   });

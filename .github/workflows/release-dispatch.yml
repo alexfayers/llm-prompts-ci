@@ -3,10 +3,14 @@ name: Release dispatch
 on:
   workflow_call:
     secrets:
+      APP_CLIENT_ID:
+        required: false
+      APP_PRIVATE_KEY:
+        required: false
       CI_BOT_CLIENT_ID:
-        required: true
+        required: false
       CI_BOT_PRIVATE_KEY:
-        required: true
+        required: false
 
 jobs:
   dispatch:
@@ -16,8 +20,10 @@ jobs:
       - id: ci-bot
         uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
         with:
-          client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
+          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: llm-prompts-ci
       - if: steps.ci-bot.outputs.token == ''

@@ -1,8 +1,11 @@
-const { approvalComment } = require('../../review.json');
+const { approvalComment, owner } = require('../../review.json');
 
 if (typeof approvalComment !== 'string' || !approvalComment.trim()) throw new Error('.github/review.json needs a non-empty approvalComment string');
 /** The owner approval comment text, trimmed and lower-cased for comparison. */
 const APPROVAL_COMMENT = approvalComment.trim().toLowerCase();
+if (owner !== undefined && (typeof owner !== 'string' || !owner.trim())) throw new Error('.github/review.json owner must be a non-empty login when set');
+/** The repo owner's login, from `owner` in review.json, or the repo's owning account when unset. */
+const ownerLogin = (repo) => (owner?.trim() ?? repo.owner).toLowerCase();
 
 const tierLabel = (suffix, description) => ({ name: `review:${suffix}`, color: '0e8a16', description });
 
@@ -26,4 +29,4 @@ async function tierResult(names, approvals) {
   return { state: 'success', description: `Review tier ${tier.label.name} met`, tier };
 }
 
-module.exports = { APPROVAL_COMMENT, TIERS, NEEDS_TIER_LABEL, tierResult };
+module.exports = { APPROVAL_COMMENT, ownerLogin, TIERS, NEEDS_TIER_LABEL, tierResult };

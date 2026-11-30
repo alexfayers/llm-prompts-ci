@@ -67,9 +67,10 @@ jobs:
         name: Find the latest releases
         env:
           GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           for tool in $(jq -r '.[].repo' "$RUNNER_TEMP/repos.json"); do
-            echo "$tool=$(gh release view -R "alexfayers/$tool" --json tagName -q .tagName)" >> "$GITHUB_OUTPUT"
+            echo "$tool=$(gh release view -R "$OWNER/$tool" --json tagName -q .tagName)" >> "$GITHUB_OUTPUT"
           done
 
       - name: Use a temporary home
@@ -103,10 +104,11 @@ jobs:
       - name: Install the latest releases
         env:
           TAG: ${{ steps.latest.outputs.llm-prompts }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           echo "llm-prompts $TAG"
-          uvx --from "git+https://github.com/alexfayers/llm-prompts@$TAG" llm-prompts setup --init
-          uvx --from "git+https://github.com/alexfayers/llm-prompts@$TAG" llm-prompts setup
+          uvx --from "git+https://github.com/$OWNER/llm-prompts@$TAG" llm-prompts setup --init
+          uvx --from "git+https://github.com/$OWNER/llm-prompts@$TAG" llm-prompts setup
           llm-prompts install claude-code
 
       - name: Check the tools are at their latest releases
@@ -153,6 +155,7 @@ jobs:
       - name: Point the tool at the PR head
         env:
           REPO: ${{ inputs.repo }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           uv run --isolated --no-project --with tomlkit python - <<'PY'
           import os
@@ -166,7 +169,7 @@ jobs:
           tool = next((t for t in doc["tools"] if t["name"] == repo), None)
           if tool is None:
               raise SystemExit(f"No [[tools]] entry named {repo} in {path}")
-          tool["source"] = f"git+https://github.com/alexfayers/{repo}.git"
+          tool["source"] = f"git+https://github.com/{os.environ['OWNER']}/{repo}.git"
           tool["ref"] = ref
           path.write_text(tomlkit.dumps(doc), encoding="utf-8")
           print(f"{repo}: ref = {ref}")

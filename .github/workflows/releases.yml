@@ -48,5 +48,7 @@ jobs:
       repo: ${{ matrix.repo }}
       auto-merge: ${{ github.event_name == 'schedule' }}
     secrets:
+      APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
       RELEASER_CLIENT_ID: ${{ secrets.RELEASER_CLIENT_ID }}
       RELEASER_PRIVATE_KEY: ${{ secrets.RELEASER_PRIVATE_KEY }}

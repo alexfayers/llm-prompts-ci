@@ -32,9 +32,10 @@ jobs:
           PROMPTS_ROOT: ${{ inputs.prompts-root }}
           CORE_PROMPTS: ${{ inputs.core-prompts }}
           EVENT_NAME: ${{ github.event_name }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           uv run --isolated --no-project \
-            --with "llm-prompts @ git+https://github.com/alexfayers/llm-prompts.git@main" \
+            --with "llm-prompts @ git+https://github.com/$OWNER/llm-prompts.git@main" \
             python - <<'PY'
           import os
           from pathlib import Path
