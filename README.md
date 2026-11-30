@@ -20,7 +20,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - `pending:approval` marks a PR waiting for a required approval. It does not block CI.
 - Every PR needs one review label, or `codeowner-review` stays pending with "Needs a review:* label":
   - `review:agent`: passes with no human approval and asks no one.
-  - `review:owner`: passes once the repo owner comments `approved`. A push that changes the PR diff voids the comment. A rebase that keeps the diff, or only drops lines the base branch already changed, keeps it.
+  - `review:owner`: passes once the repo owner comments `approved`. It assigns the repo owner to a ready PR they opened. A push that changes the PR diff voids the comment. A rebase that keeps the diff, or only drops lines the base branch already changed, keeps it.
   - `review:non-owner`: needs the owner's `approved` comment and an approval from another collaborator with write access, who is not the author. Only this label asks the review owners for a review.
   - A tier label the repo owner did not add last counts as `review:non-owner`. A push that changes the PR diff voids another collaborator's approval.
   - Other required reviews still apply.

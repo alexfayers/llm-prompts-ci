@@ -178,13 +178,14 @@ async function ownerTierLabels({ github, context, pr }) {
 }
 
 /** Returns [state, description, owners to ask, reviews]: the owners only when the tier requests them. */
-async function evaluate({ github, context, pr }) {
+async function evaluate({ github, context, core, pr }) {
   if (isSafeBotPr(pr)) {
     return ['success', 'Bot PR needs no code owner review', []];
   }
   let loaded;
   const comments = () => (loaded ??= github.paginate(github.rest.issues.listComments, { ...context.repo, issue_number: pr.number, per_page: 100 }));
   const { state, description, tier } = await tierResult(await ownerTierLabels({ github, context, pr }), { owner: () => ownerApproved({ github, context, pr, comments }), other: () => otherApproved({ github, context, pr, comments }) });
+  if (tier?.assignOwner) await assignOwner({ github, context, core, pr });
   if (tier?.requestOwners) {
     const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
     const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
@@ -195,6 +196,17 @@ async function evaluate({ github, context, pr }) {
   }
   await unrequestOwners({ github, context, pr });
   return [state, description, []];
+}
+
+/** Assigns the repo owner to a PR they authored, unless already assigned. A failure only warns, so the tier status is still set. */
+async function assignOwner({ github, context, core, pr }) {
+  const owner = context.repo.owner.toLowerCase();
+  if (pr.user.login.toLowerCase() !== owner || (pr.assignees ?? []).some(({ login }) => login.toLowerCase() === owner)) return;
+  try {
+    await github.rest.issues.addAssignees({ ...context.repo, issue_number: pr.number, assignees: [pr.user.login] });
+  } catch (error) {
+    core.warning(`Failed to assign owner to #${pr.number}: ${error.message}`);
+  }
 }
 
 function minReviews(labels) {
@@ -254,7 +266,7 @@ async function gate({ github, context, core, delay }) {
     if (!hold || hold.length) {
       return;
     }
-    result = await setReviewStatus({ github, context, pr });
+    result = await setReviewStatus({ github, context, core, pr });
   } catch (error) {
     await setStatus(github, context, pr, 'error', 'Code owner review check failed to run');
     throw error;
@@ -281,8 +293,8 @@ async function syncPendingLabel({ github, context, core, pr, state, description 
   return true;
 }
 
-async function setReviewStatus({ github, context, pr }) {
-  const result = await evaluate({ github, context, pr });
+async function setReviewStatus({ github, context, core, pr }) {
+  const result = await evaluate({ github, context, core, pr });
   const status = (result[0] === 'success' ? await evaluateMinReviews({ github, context, pr }) : null) ?? result.slice(0, 2);
   await setStatus(github, context, pr, ...status);
   return [...status, result[2], result[3]];
@@ -298,7 +310,7 @@ async function recover({ github, context, core }) {
       const { data: { statuses } } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: pr.head.sha });
       const status = statuses.find(({ context }) => context === STATUS_CONTEXT);
       if (await copilotWaitAnswered({ github, context, pr, status })) {
-        const [state, description, owners, reviews] = await setReviewStatus({ github, context, pr });
+        const [state, description, owners, reviews] = await setReviewStatus({ github, context, core, pr });
         if ((await syncPendingLabel({ github, context, core, pr, state, description })) && state === 'pending') {
           await requestOwners({ github, context, pr, owners, reviews });
         }

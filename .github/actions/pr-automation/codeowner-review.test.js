@@ -44,6 +44,7 @@ function fixture({ author, files, reviews = [], labels = ['review:agent'], branc
         addLabels: async ({ labels }) => labelCalls.push(['addLabels', labels]),
         removeLabel: async ({ name }) => labelCalls.push(['removeLabel', name]),
         listEvents: { items: labelEvents.map(([name, login, created_at]) => ({ event: 'labeled', label: { name }, actor: { login }, created_at })) },
+        addAssignees: async ({ issue_number, assignees }) => labelCalls.push(['addAssignees', issue_number, assignees]),
         listComments: { items: comments.map(([login, body, created_at, type = 'User']) => ({ user: { login, type }, body, created_at })) },
         listEventsForTimeline: { items: events.map(([event, login, created_at]) => ({ event, [event === 'reviewed' ? 'user' : 'requested_reviewer']: { login }, created_at })) } },
     },
@@ -240,6 +241,30 @@ test('a PR waiting for an approval gets the tier labels created', async () => {
   await gate(f);
   assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending']]);
   assert.deepEqual(f.labelCalls.slice(0, 3), [['createLabel', 'review:agent'], ['createLabel', 'review:owner'], ['createLabel', 'review:non-owner']]);
+});
+
+test('review:owner assigns the repo owner to their own PR once', async () => {
+  for (const [author, assignees, expected] of [['owner', [], [['addAssignees', 7, ['owner']]]], ['owner', ['Owner'], []], ['stranger', [], []]]) {
+    const f = tiered({ author, labels: ['review:owner'] });
+    f.context.payload.pull_request.assignees = assignees.map((login) => ({ login }));
+    await gate(f);
+    assert.deepEqual(f.labelCalls.filter(([call]) => call === 'addAssignees'), expected, `${author} ${assignees}`);
+  }
+});
+
+test('a failed owner assignment warns and still reports the tier status', async () => {
+  const f = tiered({ author: 'owner', labels: ['review:owner'] });
+  f.github.rest.issues.addAssignees = async () => { throw new Error('boom'); };
+  await gate(f);
+  assert.deepEqual([f.calls, f.warnings], [[['abc', 'codeowner-review', 'pending']], ['Failed to assign owner to #7: boom']]);
+});
+
+test('review:agent and a review:owner label the repo owner did not add assign no one', async () => {
+  for (const options of [{ labels: ['review:agent'] }, { labels: ['review:owner'], labelEvents: [['review:owner', 'stranger', BEFORE]] }]) {
+    const f = tiered({ author: 'owner', ...options });
+    await gate(f);
+    assert.deepEqual(f.labelCalls.filter(([call]) => call === 'addAssignees'), [], options.labels[0]);
+  }
 });
 
 test('review:agent passes and drops the pending requests of the owners', async () => {
