@@ -1,5 +1,5 @@
 const { findPullRequest, findPr, writerReviews, changesRequested, hasReviewRequirements } = require('./sync-project-status.js');
-const { isBlockedLabel, REASON_PREFIX } = require('../blocked/blocked.js');
+const { isBlockedLabel, syncUnblocked, REASON_PREFIX } = require('../blocked/blocked.js');
 
 const BLOCKED_LABEL = { name: 'blocked', color: 'd73a4a', description: 'Open dependencies or changes requested' };
 const blockedLabel = (reason, description) => ({ name: `${REASON_PREFIX}${reason}`, color: BLOCKED_LABEL.color, description });
@@ -80,6 +80,7 @@ async function labelBlocked({ github, removeClient = github, context, core }) {
   }
   const names = pr.labels.nodes.map(({ name }) => name);
   await syncLabel({ github, removeClient, core, target: { ...context.repo, issue_number: pr.number }, names, label: CHANGES_REQUESTED_LABEL, active: changesRequested(pr, writerReviews(pr)) });
+  await syncUnblocked({ github, repo: context.repo, number: pr.number });
 }
 
 async function labelAutoRebase({ github, context, core }) {

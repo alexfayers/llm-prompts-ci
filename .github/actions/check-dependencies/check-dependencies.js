@@ -1,9 +1,9 @@
-const { BLOCKED_LABEL, ensureLabel, labelledByBot, blockedLabel } = require('../pr-automation/label-pr.js');
+const { BLOCKED_LABEL, ensureLabel, labelledByBot } = require('../pr-automation/label-pr.js');
 const { findPullRequest, isReleasePr } = require('../pr-automation/sync-project-status.js');
-const { isBlockedLabel } = require('../blocked/blocked.js');
-const { DEPENDENCIES_CONTEXT, dependenciesPending, fetchPr, requiredCheckFailed, clearsBlock } = require('../pr-automation/label-conflicts.js');
+const { setUnblocked } = require('../blocked/blocked.js');
+const { DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock } = require('../pr-automation/label-conflicts.js');
 
-const DEPENDENCIES_LABEL = blockedLabel('dependencies', 'Open dependencies');
+const DEPENDENCIES_CONTEXT = 'dependencies';
 const DISPATCH_EVENT = 'dependencies-recheck';
 const STATE_CHANGES = ['closed', 'reopened'];
 const NO_DEPENDENCIES = 'No open dependencies';
@@ -24,7 +24,7 @@ async function canUnblock(github, context, delay, pr) {
   return clearsBlock(current, await requiredCheckFailed(github, context.repo, pr));
 }
 
-async function unlabel(removeClient, target, name) {
+async function unlabel(removeClient, target, names, name) {
   try {
     await removeClient.rest.issues.removeLabel({ ...target, name });
   } catch (error) {
@@ -32,6 +32,7 @@ async function unlabel(removeClient, target, name) {
       throw error;
     }
   }
+  names.splice(names.indexOf(name), 1);
 }
 
 async function evaluate({ github, removeClient, context, core, delay }, listed) {
@@ -53,19 +54,17 @@ async function evaluate({ github, removeClient, context, core, delay }, listed) 
     if (!names.includes(DEPENDENCIES_LABEL.name)) {
       await ensureLabel(github, core, context.repo, DEPENDENCIES_LABEL);
       await github.rest.issues.addLabels({ ...target, labels: [DEPENDENCIES_LABEL.name] });
+      names.push(DEPENDENCIES_LABEL.name);
     }
   } else {
     if (names.includes(DEPENDENCIES_LABEL.name) && await labelledByBot(github, target, DEPENDENCIES_LABEL.name)) {
-      await unlabel(removeClient, target, DEPENDENCIES_LABEL.name);
+      await unlabel(removeClient, target, names, DEPENDENCIES_LABEL.name);
     }
     if (names.includes(BLOCKED_LABEL.name) && await canUnblock(github, context, delay, pr) && await labelledByBot(github, target, BLOCKED_LABEL.name)) {
-      await unlabel(removeClient, target, BLOCKED_LABEL.name);
+      await unlabel(removeClient, target, names, BLOCKED_LABEL.name);
     }
   }
-}
-
-async function isPending(github, context, pr) {
-  return pr.labels.some(({ name }) => isBlockedLabel(name)) || dependenciesPending(github, context.repo, pr.head.sha);
+  await setUnblocked({ github, repo: context.repo, sha: pr.head.sha, names });
 }
 
 function dependsOn(pr, { owner, repo }, target) {
@@ -87,8 +86,7 @@ async function pullsToCheck({ github, context }) {
     const dependents = pulls.filter((pr) => dependsOn(pr, context.repo, target));
     return event ? [event, ...dependents] : dependents;
   }
-  const verdicts = await Promise.all(pulls.map((pr) => isPending(github, context, pr)));
-  return pulls.filter((_, index) => verdicts[index]);
+  return pulls;
 }
 
 async function dispatchCrossRepoDependents({ context, core, client }) {

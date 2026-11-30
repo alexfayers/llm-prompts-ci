@@ -5,12 +5,13 @@ const { check } = require('./check-dependencies.js');
 function fixture({ body, labels = [], states = {}, labelledBy = 'github-actions[bot]' }) {
   const calls = [];
   const github = {
+    dependencies: [],
     graphql: async () => ({ repository: { pullRequest: { reviewDecision: github.reviewDecision, mergeable: github.mergeable ?? 'MERGEABLE' } } }),
     paginate: async (fn) => (fn === github.rest.repos.getBranchRules ? [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }] } }] : fn === github.rest.checks.listForRef ? [{ name: 'ci', conclusion: github.ciConclusion ?? 'success' }] : fn === github.rest.issues.listEvents ? labels.map((name) => ({ event: 'labeled', label: { name }, actor: { login: labelledBy } })) : []),
     rest: {
       pulls: { list() {}, get: async ({ pull_number }) => ({ data: [context.payload.pull_request, ...await github.paginate(github.rest.pulls.list, { state: 'open' })].find((pr) => pr?.number === pull_number) }) },
       checks: { listForRef() {} },
-      repos: { getBranchRules() {}, createCommitStatus: async ({ state }) => calls.push(['status', state]) },
+      repos: { getBranchRules() {}, createCommitStatus: async ({ context: name, state, description }) => (name === 'unblocked' ? calls.push(['status', state]) : github.dependencies.push([state, description])) },
       issues: {
         listEvents() {},
         get: async ({ owner, repo, issue_number }) => ({ data: { state: states[`${owner}/${repo}#${issue_number}`] ?? 'closed' } }),
@@ -29,8 +30,9 @@ test('open dependencies in every link style add the dependencies label and never
   const body = 'Depends on #1\nBlocked by a/b#2\ndepends on https://github.com/c/d/pull/3';
   const states = { 'o/r#1': 'open', 'a/b#2': 'open', 'c/d#3': 'open' };
   const { github, context, core, calls } = fixture({ body, states });
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state, description }) => calls.push([name, sha, state, description]);
   await check({ github, context, core });
-  assert.deepEqual(calls, [['status', 'pending'], 'createLabel', ['addLabels', ['blocked:dependencies']]]);
+  assert.deepEqual(calls, [['dependencies', 'abc', 'pending', 'Waiting on o/r#1, a/b#2, c/d#3'], 'createLabel', ['addLabels', ['blocked:dependencies']], ['unblocked', 'abc', 'pending', 'Blocked by labels: blocked:dependencies']]);
 });
 
 test('cleared dependencies remove the blocked label unless changes are requested', async () => {
@@ -39,7 +41,7 @@ test('cleared dependencies remove the blocked label unless changes are requested
   await check({ github, context, core, getOctokit, token });
   github.reviewDecision = null;
   await check({ github, context, core, getOctokit, token });
-  assert.deepEqual(calls, [['status', 'success'], ['status', 'success'], ['removeLabel', 'blocked']]);
+  assert.deepEqual(calls, [['status', 'pending'], ['removeLabel', 'blocked'], ['status', 'success']]);
 });
 
 for (const [name, state, removed] of [
@@ -52,7 +54,7 @@ for (const [name, state, removed] of [
     const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked'] });
     Object.assign(github, state);
     await check({ github, context, core, getOctokit, token, delay: async () => {} });
-    assert.deepEqual(calls, removed ? [['status', 'success'], ['removeLabel', 'blocked']] : [['status', 'success']]);
+    assert.deepEqual(calls, removed ? [['removeLabel', 'blocked'], ['status', 'success']] : [['status', 'pending']]);
   });
 }
 
@@ -61,11 +63,11 @@ test('a dependency added after the event still blocks', async () => {
   github.rest.pulls.get = async () => ({ data: { ...context.payload.pull_request, body: 'Depends on #1' } });
   github.rest.issues.get = async () => ({ data: { state: 'open' } });
   await check({ github, context, core });
-  assert.deepEqual(calls, [['status', 'pending'], 'createLabel', ['addLabels', ['blocked:dependencies']]]);
+  assert.deepEqual(calls, ['createLabel', ['addLabels', ['blocked:dependencies']], ['status', 'pending']]);
 });
 
 test('cleared dependencies remove only a dependencies label automation added, even while changes are requested', async () => {
-  for (const [labelledBy, expected] of [['github-actions[bot]', [['status', 'success'], ['removeLabel', 'blocked:dependencies']]], ['someone', [['status', 'success']]]]) {
+  for (const [labelledBy, expected] of [['github-actions[bot]', [['removeLabel', 'blocked:dependencies'], ['status', 'success']]], ['someone', [['status', 'pending']]]]) {
     const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked:dependencies'], labelledBy });
     github.reviewDecision = 'CHANGES_REQUESTED';
     await check({ github, context, core, getOctokit, token });
@@ -76,7 +78,7 @@ test('cleared dependencies remove only a dependencies label automation added, ev
 test('cleared dependencies keep a blocked label a person added', async () => {
   const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked'], labelledBy: 'someone' });
   await check({ github, context, core, getOctokit, token });
-  assert.deepEqual(calls, [['status', 'success']]);
+  assert.deepEqual(calls, [['status', 'pending']]);
 });
 
 test('removing a blocked label that is already gone does not fail', async () => {
@@ -86,24 +88,24 @@ test('removing a blocked label that is already gone does not fail', async () => 
   assert.deepEqual(calls, [['status', 'success']]);
 });
 
-test('an API error sets the error status and still fails', async () => {
+test('an API error sets an error dependencies status and still fails', async () => {
   const { github, context, core, calls } = fixture({ body: 'Depends on #1' });
   github.rest.issues.get = async () => { throw new Error('boom'); };
   await assert.rejects(check({ github, context, core }), /boom/);
-  assert.deepEqual(calls, [['status', 'error']]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(github.dependencies, [['error', 'Dependency check failed to run']]);
 });
 
-test('a manual run rechecks open PRs that are blocked or pending and skips the rest', async () => {
+test('a manual run rechecks every open PR', async () => {
   const pull = (number, labels, body = 'Depends on #1') => ({ number, head: { sha: `sha${number}` }, base: { ref: 'main' }, body, labels: labels.map((name) => ({ name })) });
   const { github, context, core, calls, getOctokit, token } = fixture({ body: '', states: { 'o/r#9': 'open' } });
   delete context.payload.pull_request;
   const pulls = [pull(1, ['blocked']), pull(2, []), pull(3, []), pull(4, ['blocked:dependencies'], 'No links'), pull(5, ['blocked:conflicts'], 'Depends on #9')];
   const paginate = github.paginate;
   github.paginate = async (fn, params) => (fn === github.rest.pulls.list && params.state === 'open' ? pulls : fn === github.rest.issues.listEvents ? [{ event: 'labeled', label: { name: 'blocked' }, actor: { login: 'github-actions[bot]' } }] : paginate(fn, params));
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
-  github.rest.repos.listCommitStatusesForRef = async ({ ref }) => ({ data: ref === 'sha2' ? [{ context: 'dependencies', state: 'pending' }] : ref === 'sha5' ? [{ context: 'dependencies', state: 'error' }] : [] });
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   await check({ github, context, core, getOctokit, token });
-  assert.deepEqual(calls, [['status', 'sha1', 'success'], ['removeLabel', 'blocked'], ['status', 'sha2', 'success'], ['status', 'sha4', 'success'], ['status', 'sha5', 'pending'], 'createLabel', ['addLabels', ['blocked:dependencies']]]);
+  assert.deepEqual(calls, [['removeLabel', 'blocked'], ['status', 'sha1', 'success'], ['status', 'sha2', 'success'], ['status', 'sha3', 'success'], ['status', 'sha4', 'pending'], 'createLabel', ['addLabels', ['blocked:dependencies']], ['status', 'sha5', 'pending']]);
 });
 
 for (const action of ['closed', 'reopened']) test(`a ${action} PR rechecks the open same-repo PRs that depend on it`, async () => {
@@ -112,7 +114,7 @@ for (const action of ['closed', 'reopened']) test(`a ${action} PR rechecks the o
   context.payload.action = action;
   context.payload.pull_request.number = 5;
   github.paginate = async () => [pull(6, 'Depends on #5'), pull(7, 'Depends on a/b#5'), pull(8, 'Depends on o/r#4')];
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   await check({ github, context, core });
   assert.deepEqual(calls, [['status', 'abc', 'success'], ['status', 'sha6', 'success']]);
 });
@@ -166,7 +168,7 @@ test('closing an issue rechecks the open PRs that depend on it and dispatches to
   context.payload.action = 'closed';
   context.payload.issue = { number: 5 };
   github.paginate = async () => [pull(6, 'Depends on #5'), pull(7, 'Depends on a/b#5'), pull(8, 'Depends on o/r#4')];
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   const client = searchClient(calls, {
     '"o/r#5" is:pr is:open user:o in:body': [item('o/x', 'Depends on o/r#5')],
     '"https://github.com/o/r/issues/5" is:pr is:open user:o in:body': [item('o/z', 'blocked by https://github.com/o/r/issues/5')],
@@ -183,7 +185,7 @@ test('closing an issue in a private repo rechecks its own PRs and dispatches onl
   context.payload.issue = { number: 5 };
   context.payload.repository = { private: true };
   github.paginate = async () => [pull(6, 'Depends on #5')];
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   const client = searchClient(calls, {
     '"o/r#5" is:pr is:open user:o in:body': [item('o/x', 'Depends on o/r#5'), item('o/p', 'Depends on o/r#5'), item('o/gone', 'Depends on o/r#5')],
   });
@@ -199,7 +201,7 @@ test('a private repo still removes the blocked label with the token', async () =
   const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked'] });
   context.payload.repository = { private: true };
   await check({ github, context, core, getOctokit, token, delay: async () => {} });
-  assert.deepEqual(calls, [['status', 'success'], ['removeLabel', 'blocked']]);
+  assert.deepEqual(calls, [['removeLabel', 'blocked'], ['status', 'success']]);
 });
 
 test('a PR review run rechecks only the PR matching its head sha, branch and repo', async () => {
@@ -208,7 +210,7 @@ test('a PR review run rechecks only the PR matching its head sha, branch and rep
   const { github, context, core, calls } = fixture({ body: '' });
   context.payload = { workflow_run: { head_sha: 'abc', head_branch: 'fix', head_repository: { full_name: 'fork/r' } } };
   github.paginate = async () => [pull(1, { ...mine, sha: 'other' }), pull(2, mine), pull(3, { ...mine, repo: { full_name: 'other/r' } })];
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   await check({ github, context, core });
   assert.deepEqual(calls, [['status', 'abc', 'success']]);
 
@@ -218,13 +220,14 @@ test('a PR review run rechecks only the PR matching its head sha, branch and rep
   assert.deepEqual(calls, []);
 });
 
-test('a release-please PR passes without checking links, labels or dependents', async () => {
+test('a release-please PR passes dependencies and skips links, labels, unblocked and dependents', async () => {
   const { github, context, core, calls, getOctokit, token } = fixture({ body: 'Depends on #1', labels: ['blocked:dependencies'], states: { 'o/r#1': 'open' } });
   Object.assign(context.payload, { action: 'synchronize' });
   context.payload.pull_request.head.ref = 'release-please--branches--main';
   const client = { ...getOctokit(), paginate: async () => calls.push('search') };
   await check({ github, context, core, getOctokit: () => client, token });
-  assert.deepEqual(calls, [['status', 'success']]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(github.dependencies, [['success', 'No open dependencies']]);
 });
 
 test('a closed release-please PR still rechecks the PRs that depend on it', async () => {
@@ -232,7 +235,7 @@ test('a closed release-please PR still rechecks the PRs that depend on it', asyn
   Object.assign(context.payload, { action: 'closed' });
   Object.assign(context.payload.pull_request, { number: 5, head: { sha: 'abc', ref: 'release-please--branches--main' } });
   github.paginate = async () => [{ number: 6, head: { sha: 'sha6' }, body: 'Depends on #5', labels: [] }];
-  github.rest.repos.createCommitStatus = async ({ sha, state }) => calls.push(['status', sha, state]);
+  github.rest.repos.createCommitStatus = async ({ sha, context: name, state }) => name === 'unblocked' && calls.push(['status', sha, state]);
   await check({ github, context, core });
   assert.deepEqual(calls, [['status', 'abc', 'success'], ['status', 'sha6', 'success']]);
 });

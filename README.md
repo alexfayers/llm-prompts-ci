@@ -14,8 +14,8 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Blocked PRs
 
-- Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` PR events. Keep label events out of the main CI workflow, so a label change does not rerun the suite.
-- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` job fails.
+- Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` `pull_request_target` events, with `pull-requests: read` and `statuses: write`. Keep label events out of the main CI workflow, so a label change does not rerun the suite. `pull_request_target` gives fork PRs a token that can set the status. The workflow checks out no code.
+- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. Add `unblocked` as a required check from any source.
 - Automation adds one label per reason:
   - `blocked:dependencies`: a "Depends on" or "Blocked by" link is open.
   - `blocked:conflicts`: the PR has merge conflicts.

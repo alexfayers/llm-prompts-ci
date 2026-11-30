@@ -10,7 +10,7 @@ async function run({ mergeable, labels = [], reviewDecision = null, reviews = []
   const github = {
     graphql: async () => ({ repository: { pullRequest: { reviewDecision, latestOpinionatedReviews: { nodes: reviews }, mergeable: states.shift() ?? 'UNKNOWN', labels: { nodes: labels.map((name) => ({ name })) } } } }),
     paginate: async (method) => ({ pulls: open, rules, checks: runs })[method] ?? [...labels.flatMap((name) => [labelEvent('someone', name), labelEvent(actor, name)]), labelEvent('someone', 'other')],
-    rest: { pulls: { list: 'pulls' }, repos: { getBranchRules: 'rules', listCommitStatusesForRef: async () => ({ data: statuses }) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
+    rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
   };
   const removeClient = { rest: { issues: { removeLabel: record('removeLabel') } } };
   const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', payload };
@@ -33,14 +33,19 @@ test('conflicts label follows merge conflicts and the legacy blocked label clear
     [{ mergeable: 'UNKNOWN', labels: ['blocked:conflicts'] }, []],
     [{ mergeable: 'MERGEABLE', labels: ['blocked'], reviewDecision: 'CHANGES_REQUESTED' }, []],
     [{ mergeable: 'MERGEABLE', labels: ['blocked'], reviews: [{ state: 'CHANGES_REQUESTED', authorCanPushToRepository: true }] }, []],
-    [{ mergeable: 'MERGEABLE', labels: ['blocked'], statuses: [{ context: 'dependencies', state: 'pending' }] }, []],
-    [{ mergeable: 'MERGEABLE', labels: ['blocked'], statuses: [{ context: 'dependencies', state: 'success' }] }, [['removeLabel', 7, 'blocked']]],
+    [{ mergeable: 'MERGEABLE', labels: ['blocked', 'blocked:dependencies'] }, []],
     [{ mergeable: 'UNKNOWN', labels: ['blocked'] }, []],
     [{ mergeable: ['UNKNOWN', 'UNKNOWN', 'MERGEABLE'], labels: ['blocked'] }, [['removeLabel', 7, 'blocked']]],
   ];
   for (const [options, expected] of cases) {
     assert.deepEqual(await run(options), expected, JSON.stringify(options));
   }
+});
+
+test('every checked PR gets its unblocked status from its live labels', async () => {
+  const statuses = [];
+  await run({ mergeable: ['MERGEABLE', 'MERGEABLE'], labels: ['blocked:checks'], statuses, open: [{ number: 3, head: { sha: 'a' }, base: { ref: 'main' } }, { number: 4, head: { sha: 'b' }, base: { ref: 'main' } }], payload: {} });
+  assert.deepEqual(statuses, [['unblocked', 'head3', 'pending'], ['unblocked', 'head4', 'pending']]);
 });
 
 test('a push checks every open PR on the pushed branch', async () => {
