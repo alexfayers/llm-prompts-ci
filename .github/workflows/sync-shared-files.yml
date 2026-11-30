@@ -9,6 +9,8 @@ on:
       - .github/instructions/python.instructions.md
       - .github/instructions/typescript.instructions.md
       - templates/release-please-config.json
+      - templates/paths/*.py
+      - templates/paths/tests/*.py
       - .github/workflows/project-automation.yml
       - .github/workflows/sync-shared-files.yml
   workflow_dispatch:
@@ -25,7 +27,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repo: [llm-prompts, cline-hooks, mcp-memory]
+        include:
+          - repo: llm-prompts
+            paths-dir: src/llm_prompts
+          - repo: cline-hooks
+            paths-dir: src/cline_hooks/state
+          - repo: mcp-memory
+            paths-dir: src/mcp_memory
     steps:
       - uses: actions/checkout@v7
       - id: releaser
@@ -43,6 +51,15 @@ jobs:
           path: target
       - run: mkdir -p target/.github/instructions target/.github/workflows
       - run: cp .github/instructions/{review,prompts,python,typescript}.instructions.md target/.github/instructions/
+      - run: mkdir -p "target/$PATHS_DIR" && cp templates/paths/*.py "target/$PATHS_DIR/"
+        env:
+          PATHS_DIR: ${{ matrix.paths-dir }}
+      - run: |
+          mkdir -p target/tests
+          package="${PATHS_DIR#src/}"
+          sed "s/PATHS_PACKAGE/${package//\//.}/" templates/paths/tests/test_path_migration.py > target/tests/test_path_migration.py
+        env:
+          PATHS_DIR: ${{ matrix.paths-dir }}
       - run: sed "s/__REPO__/$REPO/" templates/release-please-config.json > target/release-please-config.json
         env:
           REPO: ${{ matrix.repo }}
@@ -68,6 +85,8 @@ jobs:
 
             - Copy the Copilot review rules from llm-prompts-ci to `.github/instructions/`.
             - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
+            - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
+            - Copy the path migration test from llm-prompts-ci to `tests/`.
             - Copy the project automation caller from llm-prompts-ci. Keep this repo's own inputs to it.
 
             ## Why
