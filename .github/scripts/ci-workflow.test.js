@@ -48,6 +48,12 @@ test('sync-shared-files.yml copies every file the PR template check compares', (
   assert.ok(sync.includes(`cp --parents ${SHARED_FILES.join(' ')} target/\n`));
 });
 
+test('sync-shared-files.yml copies the review config', () => {
+  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
+  assert.ok(sync.includes('      - .github/review.json\n'));
+  assert.ok(sync.includes('run: cp --parents .github/review.json target/\n'));
+});
+
 test('paths-parity.yml compares the modules the sync copies', () => {
   assert.match(read('.github', 'workflows', 'paths-parity.yml'), /for name in tool_paths\.py path_migration\.py; do/);
 });

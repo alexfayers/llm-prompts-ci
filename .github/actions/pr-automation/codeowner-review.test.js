@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { gate, recover } = require('./codeowner-review.js');
+const { approvalComment } = require('../../review.json');
 
 process.env.REVIEW_OWNERS = '/prompts/ @alice bob';
 
@@ -95,7 +96,7 @@ test('scheduled recovery leaves unanswered waits and other statuses unchanged', 
 test('scheduled recovery labels an owner approval wait and asks the needed owners', async () => {
   const f = scheduled({ author: 'stranger', files: [OWNED_FILE], labels: ['review:non-owner'], copilotComments: [{ id: 1 }] });
   await recover(f);
-  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', 'Needs the owner to comment "approved"']]);
+  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', `Needs the owner to comment "${approvalComment}"`]]);
   assert.deepEqual(f.labelCalls, [['createLabel', 'review:agent'], ['createLabel', 'review:owner'], ['createLabel', 'review:non-owner'], ['createLabel', 'pending:approval'], ['addLabels', ['pending:approval']]]);
   assert.deepEqual(f.requests, [[7, ['alice', 'bob']]]);
 });
@@ -104,7 +105,7 @@ test('scheduled recovery writes only the listed head and skips labels after a pu
   const f = scheduled({ author: 'stranger', files: [OWNED_FILE], labels: ['review:non-owner'], copilotComments: [{ id: 1 }] });
   f.live.head.sha = 'def';
   await recover(f);
-  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', 'Needs the owner to comment "approved"']]);
+  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', `Needs the owner to comment "${approvalComment}"`]]);
   assert.deepEqual(f.labelCalls, []);
   assert.deepEqual(f.requests, []);
 });
@@ -285,6 +286,36 @@ test('review:owner stays pending without the owner approved comment', async () =
     ['the old owner-reviewed label', [], ['owner-reviewed']],
   ]) {
     assert.deepEqual(await outcome({ labels, comments }), [['pending'], []], name);
+  }
+});
+
+const withReviewConfig = (exports, run) => {
+  const paths = [require.resolve('../../review.json'), require.resolve('./tiers.js'), require.resolve('./codeowner-review.js')];
+  const saved = paths.map((file) => require.cache[file]);
+  require.cache[paths[0]] = { id: paths[0], filename: paths[0], loaded: true, exports };
+  paths.slice(1).forEach((file) => delete require.cache[file]);
+  try {
+    return run(() => ({ ...require('./codeowner-review.js'), ...require('./tiers.js') }));
+  } finally {
+    paths.forEach((file, i) => (require.cache[file] = saved[i]));
+  }
+};
+
+test('the owner approval comment text comes from .github/review.json', () =>
+  withReviewConfig({ approvalComment: 'Ship It' }, async (load) => {
+    const { gate: configuredGate, tierResult: configuredTierResult } = load();
+    for (const [body, expected] of [['ship it', 'success'], ['approved', 'pending']]) {
+      const f = tiered({ labels: ['review:owner'], comments: [['owner', body, AFTER]] });
+      await configuredGate(f);
+      assert.deepEqual(f.calls.map(([, , state]) => state), [expected], body);
+    }
+    const { description } = await configuredTierResult(['review:owner'], { owner: async () => false });
+    assert.equal(description, 'Needs the owner to comment "Ship It"');
+  }));
+
+test('a review.json without an approval comment text fails to load', () => {
+  for (const exports of [{}, { approvalComment: ' ' }, { approvalComment: 1 }]) {
+    withReviewConfig(exports, (load) => assert.throws(load, /approvalComment/, JSON.stringify(exports)));
   }
 });
 

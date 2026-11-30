@@ -1,7 +1,7 @@
 const { findPullRequest, CODEOWNER_REVIEW_CONTEXT: STATUS_CONTEXT } = require('./sync-project-status.js');
 const { copilotHold, isCopilotReview, copilotWaitAnswered } = require('./copilot-review.js');
 const { syncLabel, ensureLabel, PENDING_APPROVAL_LABEL } = require('./label-pr.js');
-const { TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
+const { APPROVAL_COMMENT, TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
 const { RELEASE_BRANCH, SHARED_FILES_BRANCH, RENOVATE_SAFE_BRANCHES } = require('../../scripts/constants.js');
 
 const SAFE_BOT_BRANCHES = {
@@ -10,7 +10,6 @@ const SAFE_BOT_BRANCHES = {
 };
 const IGNORED_REVIEW_STATES = ['COMMENTED', 'PENDING'];
 const WRITE_PERMISSIONS = ['admin', 'write'];
-const APPROVAL_COMMENT = 'approved';
 const BRANCH_MOVES = ['push', 'force_push', 'branch_creation'];
 const COMPARE_FILE_LIMIT = 300;
 
