@@ -1,3 +1,9 @@
+const { approvalComment } = require('../../review.json');
+
+if (typeof approvalComment !== 'string' || !approvalComment.trim()) throw new Error('.github/review.json needs a non-empty approvalComment string');
+/** The owner approval comment text, trimmed and lower-cased for comparison. */
+const APPROVAL_COMMENT = approvalComment.trim().toLowerCase();
+
 const tierLabel = (suffix, description) => ({ name: `review:${suffix}`, color: '0e8a16', description });
 
 /** What each review tier needs. The owner approval is a comment, the other approval a review or comment from another collaborator. `assignOwner` assigns the repo owner to their own PR. */
@@ -15,9 +21,9 @@ const tierOf = (names) => Object.values(TIERS).findLast(({ label }) => names.inc
 async function tierResult(names, approvals) {
   const tier = tierOf(names);
   if (!tier) return { state: 'pending', description: NEEDS_TIER_LABEL, tier };
-  if (tier.owner && !(await approvals.owner())) return { state: 'pending', description: 'Needs the owner to comment "approved"', tier };
+  if (tier.owner && !(await approvals.owner())) return { state: 'pending', description: `Needs the owner to comment "${approvalComment}"`, tier };
   if (tier.other && !(await approvals.other())) return { state: 'pending', description: 'Needs an approval from another collaborator', tier };
   return { state: 'success', description: `Review tier ${tier.label.name} met`, tier };
 }
 
-module.exports = { TIERS, NEEDS_TIER_LABEL, tierResult };
+module.exports = { APPROVAL_COMMENT, TIERS, NEEDS_TIER_LABEL, tierResult };
