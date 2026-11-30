@@ -12,6 +12,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `.github/instructions/*.instructions.md` are synced to llm-prompts, cline-hooks and mcp-memory by `sync-shared-files.yml`. `review-instructions-parity.yml` checks the copies match.
 - `templates/paths/*.py` are synced to each repo's own folder (`paths-dir` in `.github/repos.json`). `paths-parity.yml` checks the copies match and reads the caller's folder from the same file. The files import nothing from a repo package.
+- `sync-shared-files.yml` writes each repo's `.github/workflows/copilot-setup-steps.yml` from `templates/copilot-setup-steps.yml` with `.github/scripts/copilot-setup-steps.js`. It adds a checkout of every other repo in `.github/repos.json` to `.deps/`, and adds `.deps/` to the repo's `.gitignore`. The sibling checkouts use the template's `actions/checkout` version, which Renovate updates. The checkouts use the default `GITHUB_TOKEN`, so every repo in `.github/repos.json` must be public.
 - `.github/PULL_REQUEST_TEMPLATE.md`, `.github/pr-body.json` and `.github/scripts/pr-body.js` are synced to the same paths in each repo. The `pr-template` action checks the copies match.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
