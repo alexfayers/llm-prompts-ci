@@ -6,6 +6,9 @@ const ACTIVE_LABEL = { name: 'auto-rebase-active', color: '0e8a16', description:
 const UP_TO_DATE_CONTEXT = 'up-to-date';
 const HOLD_LIMIT_MS = 30 * 60 * 1000;
 const HELD_TOO_LONG = 'Held too long, push to retry';
+const WORKFLOW_CHANGED = 'Main changed a workflow file: rebase by hand';
+const SKIPPED_UNTIL_PUSH = [HELD_TOO_LONG, WORKFLOW_CHANGED];
+const WORKFLOW_PERMISSION_ERROR = /refusing to allow a GitHub App to create or update workflow/i;
 const statusLists = new WeakMap();
 const PR_FIELDS = 'id number state createdAt baseRefName headRefOid isDraft mergeable reviewDecision latestOpinionatedReviews(first: 100) { nodes { state } pageInfo { hasNextPage } } autoMergeRequest { enabledAt } author { login } labels(first: 100) { nodes { name } pageInfo { hasNextPage } } reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } }';
 const LIST_OPEN_PRS = `query($owner: String!, $repo: String!, $cursor: String) {
@@ -33,7 +36,7 @@ async function rebaseBranch(github, core, pr) {
   const variables = { id: pr.id, head: pr.headRefOid };
   try {
     await github.graphql(REBASE_BRANCH, variables);
-    return;
+    return false;
   } catch (error) {
     core.info(`Rebase of #${pr.number} failed, updating by merge: ${error.message}`);
   }
@@ -41,7 +44,9 @@ async function rebaseBranch(github, core, pr) {
     await github.graphql(MERGE_BRANCH, variables);
   } catch (error) {
     core.warning(`Failed to update #${pr.number}: ${error.message}`);
+    return WORKFLOW_PERMISSION_ERROR.test(error.message);
   }
+  return false;
 }
 
 async function behindBy(github, repo, base, pr) {
@@ -96,14 +101,14 @@ async function requiredResults(github, repo, pr) {
   return states.includes('failure') ? 'failure' : states.every((state) => state === 'success') ? 'success' : 'pending';
 }
 
-async function heldTooLong(github, repo, pr) {
+async function skipReason(github, repo, pr) {
   const statuses = (await commitStatuses(github, repo, pr)).filter(({ context }) => context === UP_TO_DATE_CONTEXT).sort((a, b) => b.id - a.id);
-  if (statuses[0]?.state !== 'success') return statuses[0]?.description === HELD_TOO_LONG;
+  if (statuses[0]?.state !== 'success') return SKIPPED_UNTIL_PUSH.find((description) => description === statuses[0]?.description);
   const runEnd = statuses.findIndex(({ state }) => state !== 'success');
-  return Date.now() - Date.parse(statuses[(runEnd === -1 ? statuses.length : runEnd) - 1].created_at) > HOLD_LIMIT_MS;
+  if (Date.now() - Date.parse(statuses[(runEnd === -1 ? statuses.length : runEnd) - 1].created_at) > HOLD_LIMIT_MS) return HELD_TOO_LONG;
 }
 
-async function advance({ github, context, core }, base, ordered, tracked, markPending, stalled) {
+async function advance({ github, context, core }, base, ordered, tracked, markPending, stalled, unupdatable) {
   const incumbents = ordered.filter((pr) => hasLabel(pr, ACTIVE_LABEL.name));
   let selected;
   for (const pr of incumbents) {
@@ -137,12 +142,18 @@ async function advance({ github, context, core }, base, ordered, tracked, markPe
   if (excluded(pr) || awaitingReview(pr) || !hasLabel(pr, ACTIVE_LABEL.name) || pr.mergeable !== 'MERGEABLE' || pr.baseRefName !== base || pr.headRefOid !== selected.headRefOid) return;
   if (await requiredResults(github, context.repo, pr) !== 'success' || !await hasReviewRequirements(github, context.repo, pr.headRefOid)) return;
   const behind = await behindBy(github, context.repo, base, pr);
-  if (behind > 0) await rebaseBranch(github, core, pr);
+  if (behind > 0 && await rebaseBranch(github, core, pr)) {
+    unupdatable.add(pr.number);
+    await markPending(selected);
+    await github.rest.issues.removeLabel({ ...context.repo, issue_number: selected.number, name: ACTIVE_LABEL.name });
+    selected.labels = { nodes: selected.labels.nodes.filter(({ name }) => name !== ACTIVE_LABEL.name) };
+    return advance({ github, context, core }, base, ordered, tracked, markPending, stalled, unupdatable);
+  }
   return behind === 0 ? pr : undefined;
 }
 
-function setUpToDate(github, repo, pr, upToDate, held = false) {
-  return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : held ? HELD_TOO_LONG : 'Waiting for the rebase queue' });
+function setUpToDate(github, repo, pr, upToDate, skipDescription) {
+  return github.rest.repos.createCommitStatus({ ...repo, sha: pr.headRefOid, context: UP_TO_DATE_CONTEXT, state: upToDate ? 'success' : 'pending', description: upToDate ? 'Up to date with the base branch' : skipDescription || 'Waiting for the rebase queue' });
 }
 
 async function rebase({ github, context, core, upToDatePaths = '', statusGithub = github }) {
@@ -174,22 +185,28 @@ async function rebase({ github, context, core, upToDatePaths = '', statusGithub 
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
     const ordered = prs.sort(oldestFirst);
+    const unupdatable = new Set();
+    const workflowChanged = async (pr) => unupdatable.has(pr.number) || await skipReason(github, context.repo, pr) === WORKFLOW_CHANGED ? WORKFLOW_CHANGED : undefined;
     if (!prefixes.length && !await requiresUpToDate(github, context.repo, base)) {
-      await advance({ github, context, core }, base, ordered, tracked, async () => {}, async () => false);
+      const markUnupdatable = async (pr) => { if (unupdatable.has(pr.number)) await setUpToDate(statusGithub, context.repo, pr, false, WORKFLOW_CHANGED); };
+      await advance({ github, context, core }, base, ordered, tracked, markUnupdatable, workflowChanged, unupdatable);
       continue;
     }
     const marked = new Set();
-    const stalled = (pr) => heldTooLong(github, context.repo, pr);
+    const stalled = async (pr) => unupdatable.has(pr.number) ? WORKFLOW_CHANGED : skipReason(github, context.repo, pr);
     const markPending = async (pr) => {
       marked.add(pr.number);
       await setUpToDate(statusGithub, context.repo, pr, false, await stalled(pr));
     };
-    const current = await advance({ github, context, core }, base, ordered, tracked, markPending, stalled);
+    const current = await advance({ github, context, core }, base, ordered, tracked, markPending, stalled, unupdatable);
     for (const pr of ordered.filter((pr) => pr.number !== current?.number && !marked.has(pr.number))) await setUpToDate(statusGithub, context.repo, pr, !current && !tracked(pr), tracked(pr) && await stalled(pr));
     if (!current) continue;
     const behind = await behindBy(github, context.repo, base, current);
     await setUpToDate(statusGithub, context.repo, current, behind === 0);
-    if (behind > 0) await rebaseBranch(github, core, current);
+    if (behind > 0 && await rebaseBranch(github, core, current)) {
+      await setUpToDate(statusGithub, context.repo, current, false, WORKFLOW_CHANGED);
+      await github.rest.issues.removeLabel({ ...context.repo, issue_number: current.number, name: ACTIVE_LABEL.name });
+    }
   }
 }
 

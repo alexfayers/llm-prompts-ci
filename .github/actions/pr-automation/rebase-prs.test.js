@@ -359,3 +359,68 @@ test('a released PR is set pending before its label is removed', async () => {
   await rebase({ ...args, upToDatePaths });
   assert.deepEqual(args.calls, [['release', 1]]);
 });
+
+test('a PR that cannot be updated because main changed a workflow file is released and the next PR is selected', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['docs/b.md'] }, 1);
+  const query = args.github.graphql;
+  args.github.graphql = async (text, variables) => {
+    if (!text.includes('mutation') || variables.id !== 'id1') return query(text, variables);
+    throw new Error('refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission');
+  };
+  args.github.rest.repos.compareCommitsWithBasehead = async ({ basehead }) => ({ data: { behind_by: basehead.endsWith('oid1') ? 1 : 0 } });
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 1], ['release', 1], ['claim', 2]]);
+  assert.deepEqual(args.statuses.map(([sha, , status, description]) => [sha, status, description]), [['oid1', 'pending', 'Main changed a workflow file: rebase by hand'], ['oid2', 'success', 'Up to date with the base branch']]);
+});
+
+const WORKFLOW_ERROR = 'refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission';
+
+function failUpdates(args, id, message) {
+  const query = args.github.graphql;
+  args.github.graphql = async (text, variables) => {
+    if (text.includes('mutation') && variables.id === id) throw new Error(message);
+    return query(text, variables);
+  };
+}
+
+const workflowStatus = ['oid1', 'pending', 'Main changed a workflow file: rebase by hand'];
+
+test('a later run skips a head whose latest status says main changed a workflow file', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['docs/b.md'] }, 0);
+  withUpToDateStatuses(args, [upToDateStatus(1, 'pending', 5, 'Main changed a workflow file: rebase by hand')]);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 2]]);
+  assert.deepEqual(args.statuses.map(([sha, , status, description]) => [sha, status, description]), [workflowStatus, ['oid2', 'success', 'Up to date with the base branch']]);
+});
+
+test('an update error that is not about workflow files keeps the PR selected', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['docs/b.md'] }, 1);
+  failUpdates(args, 'id1', 'Resource not accessible by integration');
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 1]]);
+  assert.deepEqual(args.statuses.map(([sha, , status, description]) => [sha, status, description]), [['oid1', 'pending', 'Waiting for the rebase queue'], ['oid2', 'pending', 'Waiting for the rebase queue']]);
+});
+
+test('without up-to-date paths a PR that cannot be updated is released, marked and skipped on later runs', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], {}, 1);
+  failUpdates(args, 'id1', WORKFLOW_ERROR);
+  args.github.rest.repos.compareCommitsWithBasehead = async ({ basehead }) => ({ data: { behind_by: basehead.endsWith('oid1') ? 1 : 0 } });
+  await rebase(args);
+  assert.deepEqual(args.calls, [['claim', 1], ['release', 1], ['claim', 2]]);
+  assert.deepEqual(args.statuses, [['oid1', 'up-to-date', 'pending', workflowStatus[2]]]);
+
+  const later = upToDateSetup([pr(1), pr(2)], {}, 0);
+  withUpToDateStatuses(later, [upToDateStatus(1, 'pending', 5, 'Main changed a workflow file: rebase by hand')]);
+  await rebase(later);
+  assert.deepEqual(later.calls, [['claim', 2]]);
+  assert.deepEqual(later.statuses, []);
+});
+
+test('a selected PR that cannot be updated after the base moves is released with the workflow message', async () => {
+  const args = upToDateSetup([pr(1), pr(2)], { 1: ['src/prompts/a.md'], 2: ['README.md'] }, 0);
+  args.github.rest.repos.compareCommitsWithBasehead = async () => ({ data: { behind_by: args.statuses.length ? 1 : 0 } });
+  failUpdates(args, 'id1', WORKFLOW_ERROR);
+  await rebase({ ...args, upToDatePaths });
+  assert.deepEqual(args.calls, [['claim', 1], ['release', 1]]);
+  assert.deepEqual(args.statuses.at(-1), ['oid1', 'up-to-date', 'pending', workflowStatus[2]]);
+});
