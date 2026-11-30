@@ -32,7 +32,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `blocked.yml` sets the `unblocked` commit status on the event's PR head: pending with the blocked labels, or success when none is left. The job does not fail. A caller runs it as job `unblocked` in its own workflow on label events, apart from its main CI workflow.
 - The scripts that add or remove blocked labels set `unblocked` from the PR's labels after their change, since labels added with the job's `GITHUB_TOKEN` start no workflow.
-- `check-dependencies` sets the `dependencies` status and `blocked:dependencies`. A run without a PR or issue event, such as a manual run, sets `unblocked` on every open PR.
+- `check-dependencies` sets `blocked:dependencies` and the `unblocked` status. On a release PR it sets only `unblocked`, from the PR's labels. A run without a PR or issue event, such as a manual run, sets `unblocked` on every open PR.
 - `blocked:changes-requested` is set when the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
 - `codeowner-review` passes by review tier label. A PR with none stays pending with "Needs a review:* label". Several tier labels count as the strictest. `tiers.js` holds what each tier needs.
   - `review:agent` passes and asks no human. `review:owner` needs the repo owner's approval comment, and assigns the repo owner to a ready PR they opened. `review:non-owner` also needs an approval review or comment from another collaborator with write access who is not the author or repo owner, and only it asks the review owners.
