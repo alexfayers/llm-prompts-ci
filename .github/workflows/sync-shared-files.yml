@@ -8,6 +8,9 @@ on:
       - .github/instructions/prompts.instructions.md
       - .github/instructions/python.instructions.md
       - .github/instructions/typescript.instructions.md
+      - .github/PULL_REQUEST_TEMPLATE.md
+      - .github/pr-body.json
+      - .github/scripts/pr-body.js
       - templates/release-please-config.json
       - templates/paths/*.py
       - templates/paths/tests/*.py
@@ -51,6 +54,7 @@ jobs:
           path: target
       - run: mkdir -p target/.github/instructions target/.github/workflows
       - run: cp .github/instructions/{review,prompts,python,typescript}.instructions.md target/.github/instructions/
+      - run: cp --parents .github/PULL_REQUEST_TEMPLATE.md .github/pr-body.json .github/scripts/pr-body.js target/
       - run: mkdir -p "target/$PATHS_DIR" && cp templates/paths/*.py "target/$PATHS_DIR/"
         env:
           PATHS_DIR: ${{ matrix.paths-dir }}
@@ -84,6 +88,7 @@ jobs:
             ## What
 
             - Copy the Copilot review rules from llm-prompts-ci to `.github/instructions/`.
+            - Copy the PR template, its checker and its limits from llm-prompts-ci to `.github/`.
             - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
             - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
             - Copy the path migration test from llm-prompts-ci to `tests/`.
@@ -92,7 +97,7 @@ jobs:
             ## Why
 
             - llm-prompts-ci is the one place that edits these files.
-            - Copilot review, release-please and workflow triggers read this repo's own files.
+            - Copilot review, release-please, `contribute check-body` and workflow triggers read this repo's own files.
       - if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
