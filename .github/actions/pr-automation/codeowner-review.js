@@ -2,10 +2,10 @@ const { findPullRequest, CODEOWNER_REVIEW_CONTEXT: STATUS_CONTEXT } = require('.
 const { copilotHold, isCopilotReview, copilotWaitAnswered } = require('./copilot-review.js');
 const { syncLabel, ensureLabel, PENDING_APPROVAL_LABEL } = require('./label-pr.js');
 const { TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
-const { RELEASE_BRANCH, SHARED_FILES_BRANCH } = require('../../scripts/constants.js');
+const { RELEASE_BRANCH, SHARED_FILES_BRANCH, RENOVATE_SAFE_BRANCHES } = require('../../scripts/constants.js');
 
 const SAFE_BOT_BRANCHES = {
-  'renovate[bot]': ['renovate/all-minor-patch', 'renovate/github-actions', 'renovate/lock-file-maintenance', 'renovate/pi-extensions'],
+  'renovate[bot]': RENOVATE_SAFE_BRANCHES,
   'alexfayers-auto-cd[bot]': [SHARED_FILES_BRANCH, RELEASE_BRANCH],
 };
 const IGNORED_REVIEW_STATES = ['COMMENTED', 'PENDING'];

@@ -23,7 +23,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 ## Shared values
 
 - `.github/repos.json` lists the caller repos and their `paths-dir`. The sync, release and upgrade smoke workflows read it.
-- `.github/scripts/constants.js` holds the release and shared-files branch names and the Copilot reviewer login. Workflows still name them, and `ci-workflow.test.js` checks each workflow copy matches.
+- `.github/scripts/constants.js` holds the release and shared-files branch names, the Renovate branches that need no review and the Copilot reviewer login. Workflows still name the release and shared-files branches and the Copilot login, and `ci-workflow.test.js` checks each workflow copy matches.
 - `.node-version` sets the Node version of CI and the upgrade smoke job. `sync-shared-files.yml` copies it to each repo. The shared Renovate preset skips `.node-version`, and only this repo's `renovate.json` updates it.
 - The upgrade smoke and paths parity workflows read `repos.json` and `.node-version` at their own workflow commit.
 - This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `ci.yml`.

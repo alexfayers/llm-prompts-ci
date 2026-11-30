@@ -1,3 +1,5 @@
+const { RELEASE_BRANCH_PREFIX } = require('../../scripts/constants.js');
+
 // Re-derive these IDs with: gh project field-list 4 --owner alexfayers --format json
 const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
 const STATUS_FIELD_ID = 'PVTSSF_lAHOAuJVkc4Bg4S7zhf2L34';
@@ -9,7 +11,6 @@ const STATUS_OPTION = {
 };
 
 const REVIEWS = 'latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository } }';
-const RELEASE_BRANCH_PREFIX = 'release-please--branches--';
 const CODEOWNER_REVIEW_CONTEXT = 'codeowner-review';
 
 function isBlocked(pr) {
