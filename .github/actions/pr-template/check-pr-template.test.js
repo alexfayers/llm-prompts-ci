@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseTemplateSections, findBodyIssues } = require('../../scripts/pr-body.js');
 const { check } = require('./check-pr-template.js');
+const { renderFiles } = require('../../scripts/shared-files.js');
 
 const TEMPLATE = `## Summary
 
@@ -95,6 +96,7 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 
 async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError }) {
   const calls = [];
+  const rendered = new Map(renderFiles(repo, 'o').map(({ to, content }) => [to, content]));
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
   const github = {
     paginate: async (method) => (method === github.rest.pulls.listFiles ? files : comments),
@@ -105,7 +107,7 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
           assert.equal(ref, 'head-sha');
           if (headError) throw Object.assign(new Error('Server Error'), { status: headError });
           if (copies[file] === null) throw Object.assign(new Error('Not Found'), { status: 404 });
-          return { data: copies[file] ?? fs.readFileSync(path.join(ROOT, file), 'utf8') };
+          return { data: copies[file] ?? rendered.get(file) };
         },
       },
       issues: {
@@ -289,4 +291,22 @@ test('check fails a PR that deletes or renames a shared file', async () => {
 
 test('check rejects when reading the PR copy fails for a reason other than a missing file', async () => {
   await assert.rejects(runCheck({ files: [], headError: 500 }), /Server Error/);
+});
+
+test('check fails a PR whose copy differs from the shared file rendered for its repo', async () => {
+  const failures = [];
+  const automation = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'project-automation.yml'), 'utf8');
+  await runCheck({
+    files: [],
+    repo: 'cline-hooks',
+    copies: {
+      'release-please-config.json': fs.readFileSync(path.join(ROOT, 'templates', 'release-please-config.json'), 'utf8'),
+      '.github/workflows/project-automation.yml': automation.replace('uses: ./', 'uses: o/llm-prompts-ci/').replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
+    },
+    core: { setFailed: (message) => failures.push(message) },
+  });
+
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /"release-please-config\.json" does not match the llm-prompts-ci copy/);
+  assert.doesNotMatch(failures[0], /project-automation/);
 });

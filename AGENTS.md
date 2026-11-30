@@ -10,13 +10,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared files
 
-- `.github/instructions/*.instructions.md` are synced to llm-prompts, cline-hooks and mcp-memory by `sync-shared-files.yml`. `review-instructions-parity.yml` checks the copies match.
-- `templates/paths/*.py` are synced to each repo's own folder (`paths-dir` in `.github/repos.json`). `paths-parity.yml` checks the copies match and reads the caller's folder from the same file. The files import nothing from a repo package.
-- `sync-shared-files.yml` writes each repo's `.github/workflows/copilot-setup-steps.yml` from `templates/copilot-setup-steps.yml` with `.github/scripts/copilot-setup-steps.js`. It adds a checkout of every other repo in `.github/repos.json` to `.deps/`, and adds `.deps/` to the repo's `.gitignore`. The sibling checkouts use the template's `actions/checkout` version, which Renovate updates. The checkouts use the default `GITHUB_TOKEN`, so every repo in `.github/repos.json` must be public.
-- `.github/PULL_REQUEST_TEMPLATE.md`, `.github/pr-body.json`, `.github/scripts/pr-body.js` and `.github/AGENTS.shared.md` are synced to the same paths in each repo. The `pr-template` action checks the copies match.
+- `.github/shared-files.json` lists every file that `sync-shared-files.yml` copies to llm-prompts, cline-hooks and mcp-memory, with its place in the caller and its text replacements. `.github/scripts/shared-files.js` writes them.
+  - The `pr-template` action checks that each caller copy matches. `review-instructions-parity.yml` and `paths-parity.yml` also check the review rules and the tool path files.
+  - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
-- `.github/review.json` is synced to the same path in each repo. Its `approvalComment` is the owner approval comment text that `codeowner-review` accepts. Its `owner` is the repo owner's login. Without it, the account that owns the repo is the repo owner.
+  - In `.github/review.json`, `approvalComment` is the owner approval comment text that `codeowner-review` accepts, and `owner` is the repo owner's login. Without it, the account that owns the repo is the repo owner.
+- `sync-shared-files.yml` writes each repo's `.github/workflows/copilot-setup-steps.yml` from `templates/copilot-setup-steps.yml` with `.github/scripts/copilot-setup-steps.js`. It adds a checkout of every other repo in `.github/repos.json` to `.deps/`, and adds `.deps/` to the repo's `.gitignore`. The sibling checkouts use the template's `actions/checkout` version, which Renovate updates. The checkouts use the default `GITHUB_TOKEN`, so every repo in `.github/repos.json` must be public.
 - `sync-shared-files.yml` replaces each caller's `project-automation.yml` with this repo's copy through `.github/scripts/keep-with-inputs.js`.
   - The script keeps every `with:` input of every job. It keeps an `on:` event or the `concurrency` block of the caller only when a line that is exactly `# keep` sits directly above it.
   - It takes the template's copy of every other block. It exits non-zero when the caller has an unmarked `on:` event that the template lacks, or an unmarked `concurrency` block when the template has none.

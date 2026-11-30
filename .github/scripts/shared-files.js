@@ -1,0 +1,35 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { keepWithInputs } = require('./keep-with-inputs.js');
+
+const ROOT = path.join(__dirname, '..', '..');
+const readOwn = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+function renderFiles(repo, owner) {
+  const pathsDir = JSON.parse(readOwn('.github/repos.json')).find((entry) => entry.repo === repo)?.['paths-dir'];
+  const values = { repo, owner, 'paths-dir': pathsDir, 'paths-package': pathsDir?.replace(/^src\//, '').replaceAll('/', '.') };
+  const placeholders = (text) => [...text.matchAll(/\{([\w-]+)\}/g)].map(([, key]) => key);
+  const fill = (text) => text.replace(/\{([\w-]+)\}/g, (_, key) => values[key]);
+  return JSON.parse(readOwn('.github/shared-files.json'))
+    .filter(({ to = '', replace = {} }) => [to, ...Object.values(replace)].flatMap(placeholders).every((key) => values[key] !== undefined))
+    .map(({ from, to = from, replace = {}, 'keep-caller-inputs': keepCallerInputs = false }) => ({
+      to: fill(to),
+      content: Object.entries(replace).reduce((text, [old, value]) => text.replaceAll(old, fill(value)), readOwn(from)),
+      keepCallerInputs,
+    }));
+}
+
+function sync(target, repo, owner) {
+  for (const { to, content, keepCallerInputs } of renderFiles(repo, owner)) {
+    const file = path.join(target, to);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, keepCallerInputs && fs.existsSync(file) ? keepWithInputs(content, fs.readFileSync(file, 'utf8')) : content);
+  }
+}
+
+if (require.main === module) {
+  const [target, repo, owner] = process.argv.slice(2);
+  sync(target, repo, owner);
+}
+
+module.exports = { renderFiles, sync };

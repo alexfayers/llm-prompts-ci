@@ -2,7 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SHARED_FILES } = require('../actions/pr-template/check-pr-template.js');
 
 const ciWorkflow = fs.readFileSync(path.join(__dirname, '..', 'workflows', 'ci.yml'), 'utf8');
 
@@ -15,18 +14,13 @@ test('ci.yml gives each pull request one group and each other run its own group'
 
 const read = (...parts) => fs.readFileSync(path.join(__dirname, '..', '..', ...parts), 'utf8');
 
-test('sync-shared-files.yml copies every tool path module to each repo folder', () => {
+test('sync-shared-files.yml runs on a change to every file of the manifest', () => {
   const sync = read('.github', 'workflows', 'sync-shared-files.yml');
-  const modules = fs.readdirSync(path.join(__dirname, '..', '..', 'templates', 'paths')).filter((name) => name.endsWith('.py'));
-  assert.deepStrictEqual(modules.sort(), ['path_migration.py', 'tool_paths.py']);
-  assert.match(sync, /- templates\/paths\/\*\.py/);
-  assert.match(sync, /cp templates\/paths\/\*\.py "target\/\$PATHS_DIR\/"/);
+  for (const { from } of JSON.parse(read('.github', 'shared-files.json'))) {
+    assert.ok(sync.includes(`      - ${from}\n`), from);
+  }
   assert.match(sync, /include: \$\{\{ fromJSON\(needs\.plan\.outputs\.repos\) \}\}/);
   assert.match(sync, /jq -c \. \.github\/repos\.json/);
-  assert.match(sync, /^ {6}- \.node-version$/m);
-  assert.match(sync, /cp \.node-version target\//);
-  assert.match(sync, /^ {6}- \.github\/scripts\/upgrade-smoke-hooks\.sh$/m);
-  assert.match(sync, /cp \.github\/scripts\/upgrade-smoke-hooks\.sh target\/\.github\/scripts\//);
   const repos = JSON.parse(read('.github', 'repos.json'));
   assert.deepStrictEqual(repos.map(({ repo }) => repo), ['llm-prompts', 'cline-hooks', 'mcp-memory']);
   for (const { repo, 'paths-dir': dir } of repos) {
@@ -40,20 +34,6 @@ test('sync-shared-files.yml writes the Copilot setup steps and ignores their che
     assert.ok(sync.includes(`      - ${file}\n`), file);
   }
   assert.ok(sync.includes('run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target\n'));
-});
-
-test('sync-shared-files.yml copies every file the PR template check compares', () => {
-  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
-  for (const file of SHARED_FILES) {
-    assert.ok(sync.includes(`      - ${file}\n`), file);
-  }
-  assert.ok(sync.includes(`cp --parents ${SHARED_FILES.join(' ')} target/\n`));
-});
-
-test('sync-shared-files.yml copies the review config', () => {
-  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
-  assert.ok(sync.includes('      - .github/review.json\n'));
-  assert.ok(sync.includes('run: cp --parents .github/review.json target/\n'));
 });
 
 test('paths-parity.yml compares the modules the sync copies', () => {

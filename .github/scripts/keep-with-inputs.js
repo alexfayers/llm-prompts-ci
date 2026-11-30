@@ -1,5 +1,3 @@
-const fs = require('node:fs');
-
 const KEY = /^([^\s#-][^:]*?)\s*:(\s|$)/;
 const MARKER = '# keep';
 const isBlank = (line) => line.trim() === '';
@@ -122,16 +120,6 @@ function keepWithInputs(template, target) {
   }
   require_(dropped.length === 0, `The merge would drop: ${dropped.join(', ')}.`);
   return out.join('\n');
-}
-
-if (require.main === module) {
-  const [templatePath, targetPath] = process.argv.slice(2);
-  try {
-    process.stdout.write(keepWithInputs(fs.readFileSync(templatePath, 'utf8'), fs.readFileSync(targetPath, 'utf8')));
-  } catch (error) {
-    process.stderr.write(`${error.message}\n`);
-    process.exitCode = 1;
-  }
 }
 
 module.exports = { keepWithInputs };
