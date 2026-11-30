@@ -1,6 +1,7 @@
 const { findPullRequest } = require('./sync-project-status.js');
+const { COPILOT_REVIEWER } = require('../../scripts/constants.js');
 
-const COPILOT_LOGINS = ['copilot', 'copilot-pull-request-reviewer[bot]'];
+const COPILOT_LOGINS = ['copilot', COPILOT_REVIEWER];
 
 const HOLD_MARKER = 'copilot-review-hold';
 const REQUEST_WINDOW_MS = 60000;

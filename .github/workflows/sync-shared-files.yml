@@ -16,6 +16,8 @@ on:
       - templates/paths/tests/*.py
       - .github/workflows/project-automation.yml
       - .github/workflows/sync-shared-files.yml
+      - .github/repos.json
+      - .node-version
   workflow_dispatch:
 
 concurrency:
@@ -23,20 +25,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      repos: ${{ steps.repos.outputs.repos }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: repos
+        run: echo "repos=$(jq -c . .github/repos.json)" >> "$GITHUB_OUTPUT"
   sync:
+    needs: plan
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - repo: llm-prompts
-            paths-dir: src/llm_prompts
-          - repo: cline-hooks
-            paths-dir: src/cline_hooks/state
-          - repo: mcp-memory
-            paths-dir: src/mcp_memory
+        include: ${{ fromJSON(needs.plan.outputs.repos) }}
     steps:
       - uses: actions/checkout@v7
       - id: releaser
@@ -64,6 +71,7 @@ jobs:
           sed "s/PATHS_PACKAGE/${package//\//.}/" templates/paths/tests/test_path_migration.py > target/tests/test_path_migration.py
         env:
           PATHS_DIR: ${{ matrix.paths-dir }}
+      - run: cp .node-version target/
       - run: sed "s/__REPO__/$REPO/" templates/release-please-config.json > target/release-please-config.json
         env:
           REPO: ${{ matrix.repo }}
@@ -90,6 +98,7 @@ jobs:
             - Copy the Copilot review rules from llm-prompts-ci to `.github/instructions/`.
             - Copy the PR template, its checker and its limits from llm-prompts-ci to `.github/`.
             - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
+            - Copy the Node version from llm-prompts-ci to `.node-version`.
             - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
             - Copy the path migration test from llm-prompts-ci to `tests/`.
             - Copy the project automation caller from llm-prompts-ci. Keep this repo's own inputs to it.
@@ -97,7 +106,7 @@ jobs:
             ## Why
 
             - llm-prompts-ci is the one place that edits these files.
-            - Copilot review, release-please, `contribute check-body` and workflow triggers read this repo's own files.
+            - Copilot review, release-please, `contribute check-body`, CI and workflow triggers read this repo's own files.
       - if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
         run: gh pr merge --auto --squash "$PR_URL"
         env:

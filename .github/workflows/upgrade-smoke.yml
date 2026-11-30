@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       repo:
-        description: Tool under test, one of llm-prompts, cline-hooks or mcp-memory.
+        description: Tool under test, one of the repos in llm-prompts-ci's .github/repos.json.
         required: true
         type: string
 
@@ -26,23 +26,32 @@ jobs:
     env:
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.HEAD_SHA }}
+      - name: Read the repo list and Node version of llm-prompts-ci
+        run: |
+          for file in .github/repos.json .node-version; do
+            curl -fsSL "https://raw.githubusercontent.com/$WORKFLOW_REPO/$WORKFLOW_SHA/$file" -o "$RUNNER_TEMP/${file##*/}"
+          done
+        env:
+          WORKFLOW_REPO: ${{ job.workflow_repository }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
       - name: Check the tool name
         env:
           REPO: ${{ inputs.repo }}
         run: |
-          case "$REPO" in
-            llm-prompts | cline-hooks | mcp-memory) ;;
-            *) echo "::error::repo must be llm-prompts, cline-hooks or mcp-memory, not '$REPO'"; exit 1 ;;
-          esac
+          repos="$(jq -r 'map(.repo) | join(", ")' "$RUNNER_TEMP/repos.json")"
+          if ! jq -e --arg repo "$REPO" 'map(.repo) | index($repo)' "$RUNNER_TEMP/repos.json" > /dev/null; then
+            echo "::error::repo must be one of $repos, not '$REPO'"
+            exit 1
+          fi
 
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.HEAD_SHA }}
       - uses: astral-sh/setup-uv@v10.4.0
       - uses: alexfayers/llm-prompts-ci/.github/actions/setup-just@main
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: ${{ runner.temp }}/.node-version
       - run: npm install -g @anthropic-ai/claude-code@2.1.332
 
       - name: Check the justfile recipes
@@ -59,7 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for tool in llm-prompts cline-hooks mcp-memory; do
+          for tool in $(jq -r '.[].repo' "$RUNNER_TEMP/repos.json"); do
             echo "$tool=$(gh release view -R "alexfayers/$tool" --json tagName -q .tagName)" >> "$GITHUB_OUTPUT"
           done
 
@@ -105,7 +114,7 @@ jobs:
           LATEST: ${{ toJSON(steps.latest.outputs) }}
         run: |
           python="$(uv tool dir)/llm-prompts/bin/python"
-          for tool in llm-prompts cline-hooks mcp-memory; do
+          for tool in $(jq -r 'keys[]' <<< "$LATEST"); do
             tag="$(jq -r --arg tool "$tool" '.[$tool]' <<< "$LATEST")"
             version="$("$python" -c 'import sys; from importlib.metadata import version; print(version(sys.argv[1]))' "$tool")"
             echo "$tool: installed $version, latest release $tag"

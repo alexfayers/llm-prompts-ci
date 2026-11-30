@@ -8,9 +8,9 @@ on:
         type: string
         default: ''
       directory:
-        description: Folder of the caller that holds tool_paths.py and path_migration.py
+        description: Folder of the caller that holds tool_paths.py and path_migration.py, defaults to the caller's paths-dir in llm-prompts-ci's .github/repos.json
         type: string
-        required: true
+        default: ''
 
 jobs:
   parity:
@@ -27,10 +27,15 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           CANONICAL_REPO: ${{ inputs.canonical-repo || format('{0}/llm-prompts-ci', github.repository_owner) }}
           DIRECTORY: ${{ inputs.directory }}
+          REPO: ${{ github.event.repository.name }}
+          REPOS_URL: https://raw.githubusercontent.com/${{ job.workflow_repository }}/${{ job.workflow_sha }}/.github/repos.json
         run: |
           if [ "$HEAD_REF" = bot/shared-files ]; then
             echo "Bot PR that syncs the copy: skipping"
             exit 0
+          fi
+          if [ -z "$DIRECTORY" ]; then
+            DIRECTORY="$(curl -fsSL "$REPOS_URL" | jq -er --arg repo "$REPO" '.[] | select(.repo == $repo) | .["paths-dir"]')"
           fi
           for name in tool_paths.py path_migration.py; do
             gh api -H 'Accept: application/vnd.github.raw+json' "repos/$HEAD_REPO/contents/$DIRECTORY/$name?ref=$HEAD_SHA" > mirror.py

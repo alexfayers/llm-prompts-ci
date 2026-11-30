@@ -25,7 +25,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: .size-base
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
 
       - name: Check prompts and compare sizes
         env:

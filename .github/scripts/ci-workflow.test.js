@@ -21,8 +21,14 @@ test('sync-shared-files.yml copies every tool path module to each repo folder', 
   assert.deepStrictEqual(modules.sort(), ['path_migration.py', 'tool_paths.py']);
   assert.match(sync, /- templates\/paths\/\*\.py/);
   assert.match(sync, /cp templates\/paths\/\*\.py "target\/\$PATHS_DIR\/"/);
-  for (const dir of ['src/llm_prompts', 'src/cline_hooks/state', 'src/mcp_memory']) {
-    assert.ok(sync.includes(`paths-dir: ${dir}\n`), dir);
+  assert.match(sync, /include: \$\{\{ fromJSON\(needs\.plan\.outputs\.repos\) \}\}/);
+  assert.match(sync, /jq -c \. \.github\/repos\.json/);
+  assert.match(sync, /^ {6}- \.node-version$/m);
+  assert.match(sync, /cp \.node-version target\//);
+  const repos = JSON.parse(read('.github', 'repos.json'));
+  assert.deepStrictEqual(repos.map(({ repo }) => repo), ['llm-prompts', 'cline-hooks', 'mcp-memory']);
+  for (const { repo, 'paths-dir': dir } of repos) {
+    assert.ok(dir.startsWith('src/'), repo);
   }
 });
 
@@ -36,4 +42,47 @@ test('sync-shared-files.yml copies every file the PR template check compares', (
 
 test('paths-parity.yml compares the modules the sync copies', () => {
   assert.match(read('.github', 'workflows', 'paths-parity.yml'), /for name in tool_paths\.py path_migration\.py; do/);
+});
+
+const ownCommitUrl = /https:\/\/raw\.githubusercontent\.com\/\$\{\{ job\.workflow_repository \}\}\/\$\{\{ job\.workflow_sha \}\}\/\.github\/repos\.json/;
+
+test('paths-parity.yml reads the default folder from repos.json at its own commit', () => {
+  const parity = read('.github', 'workflows', 'paths-parity.yml');
+  assert.match(parity, ownCommitUrl);
+  assert.match(parity, /curl -fsSL "\$REPOS_URL" \| jq -er --arg repo "\$REPO" '\.\[\] \| select\(\.repo == \$repo\) \| \.\["paths-dir"\]'/);
+});
+
+test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', () => {
+  const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
+  assert.match(smoke, /for file in \.github\/repos\.json \.node-version; do/);
+  assert.match(smoke, /raw\.githubusercontent\.com\/\$WORKFLOW_REPO\/\$WORKFLOW_SHA\/\$file/);
+  assert.match(smoke, /WORKFLOW_REPO: \$\{\{ job\.workflow_repository \}\}\n\s+WORKFLOW_SHA: \$\{\{ job\.workflow_sha \}\}/);
+  assert.match(smoke, /node-version-file: \$\{\{ runner\.temp \}\}\/\.node-version/);
+  assert.match(smoke, /jq -r '\.\[\]\.repo' "\$RUNNER_TEMP\/repos\.json"/);
+});
+
+test('releases.yml allows only the repos in repos.json', () => {
+  assert.match(read('.github', 'workflows', 'releases.yml'), /ALLOWED="\$\(jq -c 'map\(\.repo\)' \.github\/repos\.json\)"/);
+});
+
+const constants = require('./constants');
+const workflowsDir = path.join(__dirname, '..', 'workflows');
+const workflows = fs.readdirSync(workflowsDir).map((name) => [name, fs.readFileSync(path.join(workflowsDir, name), 'utf8')]);
+
+for (const [name, pattern] of [
+  ['RELEASE_BRANCH', /release-please--branches--[\w-]+/g],
+  ['SHARED_FILES_BRANCH', /\bbot\/[\w-]+/g],
+  ['COPILOT_REVIEWER', /copilot-[\w-]+\[bot\]/g],
+]) {
+  test(`every workflow copy of ${name} matches constants.js`, () => {
+    const copies = workflows.flatMap(([file, text]) => (text.match(pattern) || []).map((copy) => [file, copy]));
+    assert.ok(copies.length > 0);
+    for (const [file, copy] of copies) assert.strictEqual(copy, constants[name], file);
+  });
+}
+
+test('hide-outdated-copilot-reviews.yml names the Copilot reviewer without a download', () => {
+  const hide = read('.github', 'workflows', 'hide-outdated-copilot-reviews.yml');
+  assert.match(hide, new RegExp(`^ {10}AUTHOR: ${constants.COPILOT_REVIEWER.replace(/[[\]]/g, '\\$&')}$`, 'm'));
+  assert.doesNotMatch(hide, /curl/);
 });
