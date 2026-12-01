@@ -11,18 +11,22 @@ on:
       - .github/PULL_REQUEST_TEMPLATE.md
       - .github/pr-body.json
       - .github/scripts/pr-body.js
-      - .github/review.json
       - .github/AGENTS.shared.md
+      - .github/review.json
       - .github/scripts/upgrade-smoke-hooks.sh
+      - .node-version
       - templates/release-please-config.json
-      - templates/paths/*.py
-      - templates/paths/tests/*.py
+      - templates/paths/tool_paths.py
+      - templates/paths/path_migration.py
+      - templates/paths/tests/test_path_migration.py
+      - .github/workflows/project-automation.yml
       - templates/copilot-setup-steps.yml
       - .github/scripts/copilot-setup-steps.js
-      - .github/workflows/project-automation.yml
+      - .github/shared-files.json
+      - .github/scripts/shared-files.js
+      - .github/scripts/keep-with-inputs.js
       - .github/workflows/sync-shared-files.yml
       - .github/repos.json
-      - .node-version
   workflow_dispatch:
 
 concurrency:
@@ -66,35 +70,13 @@ jobs:
           repository: ${{ github.repository_owner }}/${{ matrix.repo }}
           token: ${{ steps.releaser.outputs.token }}
           path: target
-      - run: mkdir -p target/.github/instructions target/.github/workflows
-      - run: cp .github/instructions/{review,prompts,python,typescript}.instructions.md target/.github/instructions/
-      - run: cp --parents .github/PULL_REQUEST_TEMPLATE.md .github/pr-body.json .github/scripts/pr-body.js .github/AGENTS.shared.md target/
-      - run: cp --parents .github/review.json target/
-      - run: cp .github/scripts/upgrade-smoke-hooks.sh target/.github/scripts/
-      - run: mkdir -p "target/$PATHS_DIR" && cp templates/paths/*.py "target/$PATHS_DIR/"
-        env:
-          PATHS_DIR: ${{ matrix.paths-dir }}
-      - run: |
-          mkdir -p target/tests
-          package="${PATHS_DIR#src/}"
-          sed "s/PATHS_PACKAGE/${package//\//.}/" templates/paths/tests/test_path_migration.py > target/tests/test_path_migration.py
-        env:
-          PATHS_DIR: ${{ matrix.paths-dir }}
-      - run: cp .node-version target/
-      - run: sed "s/__REPO__/$REPO/" templates/release-please-config.json > target/release-please-config.json
+      - run: node .github/scripts/shared-files.js target "$REPO" "$OWNER"
         env:
           REPO: ${{ matrix.repo }}
+          OWNER: ${{ github.repository_owner }}
       - run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target
         env:
           REPO: ${{ matrix.repo }}
-      - run: |
-          touch "$CALLER"
-          sed "s#uses: ./.github/workflows/pr-automation.yml#uses: $OWNER/llm-prompts-ci/.github/workflows/pr-automation.yml@main#" .github/workflows/project-automation.yml > caller.yml
-          node .github/scripts/keep-with-inputs.js caller.yml "$CALLER" > caller.new
-          mv caller.new "$CALLER"
-        env:
-          OWNER: ${{ github.repository_owner }}
-          CALLER: target/.github/workflows/project-automation.yml
       - id: pr
         uses: peter-evans/create-pull-request@v8
         with:
@@ -107,17 +89,9 @@ jobs:
           body: |
             ## What
 
-            - Copy the Copilot review rules from llm-prompts-ci to `.github/instructions/`.
-            - Copy the PR template, its checker and its limits from llm-prompts-ci to `.github/`.
-            - Copy the owner approval comment text from llm-prompts-ci to `.github/review.json`.
-            - Copy the shared agent instructions from llm-prompts-ci to `.github/AGENTS.shared.md`.
-            - Copy the release-please config from llm-prompts-ci to `release-please-config.json`.
-            - Copy the Node version from llm-prompts-ci to `.node-version`.
-            - Copy the upgrade smoke hook script from llm-prompts-ci to `.github/scripts/`.
-            - Copy the tool path modules from llm-prompts-ci to `${{ matrix.paths-dir }}`.
-            - Copy the path migration test from llm-prompts-ci to `tests/`.
+            - Copy the shared files listed in llm-prompts-ci's `.github/shared-files.json`.
             - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of llm-prompts-ci to `.deps/`, which `.gitignore` lists.
-            - Copy the project automation caller from llm-prompts-ci. Keep this repo's own inputs to it.
+            - Keep this repo's own inputs to the project automation caller.
 
             ## Why
 

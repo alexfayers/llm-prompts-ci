@@ -2,12 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const { findStickyComment, upsertStickyComment } = require('../../scripts/sticky-comment.js');
 const { parseTemplateSections, findBodyIssues, countWords, isLockfile, findYappyTier, yappyTiers } = require('../../scripts/pr-body.js');
+const { renderFiles } = require('../../scripts/shared-files.js');
+const { keepWithInputs } = require('../../scripts/keep-with-inputs.js');
 
 const MARKER = '<!-- pr-template-check -->';
 const YAPPY_MARKER = '<!-- pr-yappy-check -->';
 const CANONICAL_REPO = 'llm-prompts-ci';
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
-const SHARED_FILES = ['.github/PULL_REQUEST_TEMPLATE.md', '.github/pr-body.json', '.github/scripts/pr-body.js', '.github/AGENTS.shared.md'];
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-]tests?\.[^/]+$/;
 
 function countLines(files) {
@@ -85,15 +86,22 @@ async function findSharedFileIssues(github, context, files) {
         if (error.status === 404) return null;
         throw error;
       });
+  const matches = (copy, { content, keepCallerInputs }) => {
+    try {
+      return copy === (keepCallerInputs ? keepWithInputs(content, copy) : content);
+    } catch {
+      return false;
+    }
+  };
   const issues = [];
-  for (const file of SHARED_FILES) {
-    if (deleted.has(file)) {
-      issues.push(`"${file}" is deleted, but ${CANONICAL_REPO} shares it`);
+  for (const file of renderFiles(context.repo.repo, context.repo.owner)) {
+    if (deleted.has(file.to)) {
+      issues.push(`"${file.to}" is deleted, but ${CANONICAL_REPO} shares it`);
       continue;
     }
-    const copy = await read(file);
-    if (copy !== null && copy !== fs.readFileSync(path.join(CANONICAL_ROOT, file), 'utf8')) {
-      issues.push(`"${file}" does not match the ${CANONICAL_REPO} copy`);
+    const copy = await read(file.to);
+    if (copy !== null && !matches(copy, file)) {
+      issues.push(`"${file.to}" does not match the ${CANONICAL_REPO} copy`);
     }
   }
   return issues;
@@ -114,7 +122,7 @@ async function check({ github, context, core }) {
     return;
   }
 
-  const templateSections = parseTemplateSections(fs.readFileSync(path.join(CANONICAL_ROOT, SHARED_FILES[0]), 'utf8'));
+  const templateSections = parseTemplateSections(fs.readFileSync(path.join(CANONICAL_ROOT, '.github', 'PULL_REQUEST_TEMPLATE.md'), 'utf8'));
   const issues = [
     ...findBodyIssues(templateSections, body),
     ...(await findSharedFileIssues(github, context, files)),
@@ -139,4 +147,4 @@ async function check({ github, context, core }) {
   }
 }
 
-module.exports = { check, SHARED_FILES };
+module.exports = { check };

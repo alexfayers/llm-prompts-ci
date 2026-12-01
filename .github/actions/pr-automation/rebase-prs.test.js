@@ -203,7 +203,7 @@ test('the serialized selector replaces both update paths and receives recovery e
   assert.match(read('workflows/project-automation.yml'), /github.event_name == 'repository_dispatch' && 'rebase-dispatch' \|\| github.ref/);
   assert.match(read('workflows/project-automation.yml'), /auto_merge_disabled/);
   assert.match(read('workflows/project-automation.yml'), /schedule:/);
-  assert.match(read('workflows/sync-shared-files.yml'), /target\/\.github\/workflows\/project-automation.yml/);
+  assert.ok(JSON.parse(read('shared-files.json')).some(({ from }) => from === '.github/workflows/project-automation.yml'));
 });
 
 test('only the oldest currently ready PR is claimed and updated', async () => {
