@@ -30,6 +30,14 @@ test('sync-shared-files.yml runs on a change to every file of the manifest', () 
   }
 });
 
+test('sync-shared-files.yml rewrites repo refs from the old repos.json copy before it writes the new one', () => {
+  const sync = read('.github', 'workflows', 'sync-shared-files.yml');
+  const fix = sync.indexOf('node .github/scripts/repo-refs.js --fix --from "$old" --to .github/repos.json target');
+  assert.ok(sync.includes('old="target/$DIRECTORY/repos.json"'));
+  assert.ok(fix > 0 && fix < sync.indexOf('node .github/scripts/shared-files.js target'));
+  assert.ok(sync.includes('      - .github/scripts/repo-refs.js\n'));
+});
+
 test('sync-shared-files.yml writes the Copilot setup steps and ignores their checkouts', () => {
   const sync = read('.github', 'workflows', 'sync-shared-files.yml');
   for (const file of ['templates/copilot-setup-steps.yml', '.github/scripts/copilot-setup-steps.js']) {

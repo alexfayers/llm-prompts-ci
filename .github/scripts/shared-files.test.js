@@ -13,13 +13,16 @@ test('sync writes every shared file to its place in the caller repo', () => {
   fs.mkdirSync(path.dirname(workflow), { recursive: true });
   fs.writeFileSync(workflow, 'jobs:\n  automate:\n    with:\n      own-input: kept\n');
 
-  sync(target, 'cline-hooks', 'o');
+  sync(target, 'cline-hooks');
+  const { owner, ci } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
 
   const read = (file) => fs.readFileSync(path.join(target, file), 'utf8');
   assert.strictEqual(read('.github/pr-body.json'), fs.readFileSync(path.join(ROOT, '.github', 'pr-body.json'), 'utf8'));
   assert.ok(fs.existsSync(path.join(target, 'src/cline_hooks/state/tool_paths.py')));
   assert.match(read('tests/test_path_migration.py'), /^from cline_hooks\.state import tool_paths$/m);
   assert.match(read('release-please-config.json'), /'cline-hooks'/);
-  assert.match(read('.github/workflows/project-automation.yml'), /uses: o\/llm-prompts-ci\/\.github\/workflows\/pr-automation\.yml@main/);
+  assert.ok(read('.github/workflows/project-automation.yml').includes(`uses: ${owner}/${ci}/.github/workflows/pr-automation.yml@main`));
   assert.match(read('.github/workflows/project-automation.yml'), /own-input: kept/);
+  assert.strictEqual(read('src/cline_hooks/state/repos.json'), fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
+  assert.ok(read('.github/workflows/repo-refs-check.yml').includes(`uses: ${owner}/${ci}/.github/workflows/repo-refs.yml@main`));
 });

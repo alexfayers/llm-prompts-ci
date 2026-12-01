@@ -49,6 +49,10 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - Callers run `pr-template.yml` with `workflow_call`. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
 - It also fails when the PR's copy of a file in `.github/shared-files.json` differs from the copy the sync writes for that repo. It skips a file that the PR does not have, unless the PR deletes it.
 
+## Repo refs
+
+- `repo-refs-check.yml` fails a PR that refers to a repo in `.github/repos.json` by an old owner or name. The sync copies it to each caller and rewrites the refs when `.github/repos.json` changes.
+
 ## Upgrade smoke
 
 - Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to a `package` in `.github/repos.json`.

@@ -5,7 +5,7 @@ const path = require('node:path');
 const { parseTemplateSections, findBodyIssues } = require('../../scripts/pr-body.js');
 const { check } = require('./check-pr-template.js');
 const { renderFiles } = require('../../scripts/shared-files.js');
-const { ci: CI } = require('../../repos.json');
+const { owner: OWNER, ci: CI } = require('../../repos.json');
 
 const TEMPLATE = `## Summary
 
@@ -97,7 +97,7 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 
 async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError }) {
   const calls = [];
-  const rendered = new Map(renderFiles(repo, 'o').map(({ to, content }) => [to, content]));
+  const rendered = new Map(renderFiles(repo).map(({ to, content }) => [to, content]));
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
   const github = {
     paginate: async (method) => (method === github.rest.pulls.listFiles ? files : comments),
@@ -302,7 +302,7 @@ test('check fails a PR whose copy differs from the shared file rendered for its 
     repo: 'cline-hooks',
     copies: {
       'release-please-config.json': fs.readFileSync(path.join(ROOT, 'templates', 'release-please-config.json'), 'utf8'),
-      '.github/workflows/project-automation.yml': automation.replace('uses: ./', `uses: o/${CI}/`).replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
+      '.github/workflows/project-automation.yml': automation.replace('uses: ./', `uses: ${OWNER}/${CI}/`).replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
     },
     core: { setFailed: (message) => failures.push(message) },
   });
