@@ -43,7 +43,7 @@ jobs:
       - if: steps.releaser.outputs.token == ''
         run: echo "::error::GitHub App token was not minted" && exit 1
       - id: release-please
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           token: ${{ steps.releaser.outputs.token }}
           repo-url: ${{ github.repository_owner }}/${{ inputs.repo }}
