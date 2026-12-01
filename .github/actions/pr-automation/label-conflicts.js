@@ -1,6 +1,5 @@
 const { BLOCKED_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL, removeLabel, labelledByBot, blockedLabel, syncLabel } = require('./label-pr.js');
 const { REVIEWS, writerReviews, changesRequested } = require('./sync-project-status.js');
-const { ACTIVE_LABEL } = require('./rebase-prs.js');
 const { syncUnblocked } = require('../blocked/blocked.js');
 
 const CONFLICTS_LABEL = blockedLabel('conflicts', 'Merge conflicts with the base branch');
@@ -68,7 +67,7 @@ async function labelConflicts({ github, removeClient = github, context, core, de
 
 async function clearStateLabels({ removeClient, context, core }) {
   const { number, labels } = context.payload.pull_request;
-  const state = [CHECKS_LABEL, CONFLICTS_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL, ACTIVE_LABEL].map(({ name }) => name);
+  const state = [CHECKS_LABEL, CONFLICTS_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL].map(({ name }) => name);
   for (const { name } of labels.filter(({ name }) => state.includes(name))) {
     await removeLabel(removeClient, core, { ...context.repo, issue_number: number }, name);
   }
