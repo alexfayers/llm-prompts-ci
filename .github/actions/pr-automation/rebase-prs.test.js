@@ -194,7 +194,8 @@ test('the serialized selector replaces both update paths and receives recovery e
   assert.match(reusable, /group: auto-rebase-\$\{\{ github.repository \}\}/);
   assert.match(reusable, /cancel-in-progress: false/);
   assert.doesNotMatch(reusable, /if: github.event_name != 'schedule'/);
-  assert.match(reusable, /rebase-queue:\n    needs: automate\n    if: \$\{\{ always\(\) && !cancelled\(\) && !contains\(fromJSON\('\["pull_request_target", "pull_request_review", "issue_comment"\]'\), github.event_name\) \}\}/);
+  assert.match(reusable, /rebase-queue:\n    needs: automate\n    if: \$\{\{ always\(\) && !cancelled\(\) && !contains\(fromJSON\('\["pull_request_target", "pull_request_review", "issue_comment", "merge_group"\]'\), github.event_name\) && !startsWith\(github.event.workflow_run.head_branch, 'gh-readonly-queue\/'\) \}\}/);
+  assert.match(reusable, /automate:\n    if: .*!startsWith\(github.event.workflow_run.head_branch, 'gh-readonly-queue\/'\)/);
   assert.match(reusable, /if: \$\{\{ always\(\) && github.event_name == 'pull_request_target' \}\}\n        env:\n          GH_TOKEN: \$\{\{ steps.ci-bot.outputs.token \}\}\n        run: gh api -X POST "repos\/\$\{\{ github.repository \}\}\/dispatches" -f event_type=rebase-queue/);
   assert.match(reusable, /automate:\n    if: github.event_name != 'repository_dispatch'/);
   assert.match(read('workflows/project-automation.yml'), /repository_dispatch:\n    types: \[rebase-queue\]/);
@@ -221,6 +222,15 @@ test('only the oldest currently ready PR is claimed and updated', async () => {
     const selected = required ? 2 : 1;
     assert.deepEqual(args.calls, [['claim', selected], ['update', `id${selected}`]]);
   }
+});
+
+test('a base with a merge queue is left to the merge queue', async () => {
+  const args = setup([pr(1, { labels: active }), pr(2)]);
+  const paginate = args.github.paginate;
+  args.github.paginate = async (endpoint, options) => endpoint === 'rules' ? [{ type: 'merge_queue', parameters: {} }] : paginate(endpoint, options);
+  args.github.rest.repos.createCommitStatus = async () => { args.calls.push(['status']); };
+  await rebase(args);
+  assert.deepEqual(args.calls, []);
 });
 
 function upToDateSetup(nodes, filesByPr, behind) {

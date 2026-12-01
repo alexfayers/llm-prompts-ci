@@ -184,6 +184,10 @@ async function rebase({ github, context, core, upToDatePaths = '', statusGithub 
   const tracked = (pr) => !prefixes.length || queued.get(pr.number);
   const bases = Map.groupBy(nodes, (pr) => pr.baseRefName);
   for (const [base, prs] of bases) {
+    if ((await branchRules(github, context.repo, base)).some(({ type }) => type === 'merge_queue')) {
+      core.info(`${base} uses the merge queue, so the rebase queue skips it`);
+      continue;
+    }
     const ordered = prs.sort(oldestFirst);
     const unupdatable = new Set();
     const workflowChanged = async (pr) => unupdatable.has(pr.number) || await skipReason(github, context.repo, pr) === WORKFLOW_CHANGED ? WORKFLOW_CHANGED : undefined;

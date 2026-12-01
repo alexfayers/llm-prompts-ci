@@ -16,7 +16,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 ## Blocked PRs
 
 - Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` `pull_request_target` events, with `pull-requests: read` and `statuses: write`. Keep label events out of the main CI workflow, so a label change does not rerun the suite. `pull_request_target` gives fork PRs a token that can set the status. The workflow checks out no code.
-- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. Add `unblocked` as a required check from any source.
+- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. On a merge group it is failure while the PR is blocked. Add `unblocked` as a required check from any source.
 - Automation adds one label per reason:
   - `blocked:dependencies`: a "Depends on" or "Blocked by" link is open.
   - `blocked:conflicts`: the PR has merge conflicts.
@@ -43,6 +43,16 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - `sync-shared-files.yml` opens PRs that update the shared files in each caller. Merge them to get disabled-auto-merge events and scheduled recovery.
 - Set the `up-to-date-paths` input to get an `up-to-date` status on each open PR. Add `up-to-date` as a required check.
 - The ci-bot token needs Contents write and Commit statuses write.
+
+## Merge queue
+
+- Add `merge_group` to the main CI workflow's events. The shared `project-automation.yml` already runs on it.
+- Set the required checks and the merge queue rule in a ruleset. Automation reads the required checks from rulesets only, so a group never gets a check that only classic branch protection requires.
+- Remove `up-to-date` from the required checks before you add the merge queue rule.
+- On a merge group, automation copies the PR head state of each required `pr-template-check`, `check-dependencies` and `codeowner-review` check to the group commit. A check with no state on the PR head is failure. It sets `up-to-date` to success when it is still required, and `unblocked` to failure when the PR has a blocked label.
+- The copied states are read once, when the group starts. A later change on the PR head does not update the group.
+- A PR that gets a blocked label while in the merge queue is removed from it, also when automation adds the label.
+- The rebase queue skips a base branch whose rules have a merge queue.
 
 ## PR template
 

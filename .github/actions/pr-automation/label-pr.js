@@ -1,5 +1,6 @@
 const { findPullRequest, findPr, writerReviews, changesRequested, hasReviewRequirements } = require('./sync-project-status.js');
 const { isBlockedLabel, syncUnblocked, REASON_PREFIX } = require('../blocked/blocked.js');
+const { dequeue } = require('./merge-group.js');
 
 const BLOCKED_LABEL = { name: 'blocked', color: 'd73a4a', description: 'Open dependencies or changes requested' };
 const blockedLabel = (reason, description) => ({ name: `${REASON_PREFIX}${reason}`, color: BLOCKED_LABEL.color, description });
@@ -68,6 +69,7 @@ async function syncLabel({ github, removeClient = github, core, target, names, l
   if (active && !labelled) {
     await ensureLabel(github, core, target, label);
     await addLabels(github, core, target, [label.name]);
+    if (isBlockedLabel(label.name)) await dequeue(removeClient, core, target, label.name);
   } else if (!active && labelled && await labelledByBot(github, target, label.name)) {
     await removeLabel(removeClient, core, target, label.name);
   }

@@ -39,7 +39,7 @@ on:
 
 jobs:
   automate:
-    if: github.event_name != 'repository_dispatch' && (github.event_name != 'issue_comment' || github.event.issue.pull_request)
+    if: github.event_name != 'repository_dispatch' && github.event_name != 'merge_group' && !startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/') && (github.event_name != 'issue_comment' || github.event.issue.pull_request)
     runs-on: ubuntu-latest
     permissions:
       checks: read
@@ -67,9 +67,24 @@ jobs:
           GH_TOKEN: ${{ steps.ci-bot.outputs.token }}
         run: gh api -X POST "repos/${{ github.repository }}/dispatches" -f event_type=rebase-queue
 
+  merge-group:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: fayers-ai/ci/.github/actions/pr-automation@main
+        with:
+          automation-token: ${{ github.token }}
+          github-token: ${{ github.token }}
+          project: false
+
   rebase-queue:
     needs: automate
-    if: ${{ always() && !cancelled() && !contains(fromJSON('["pull_request_target", "pull_request_review", "issue_comment"]'), github.event_name) }}
+    if: ${{ always() && !cancelled() && !contains(fromJSON('["pull_request_target", "pull_request_review", "issue_comment", "merge_group"]'), github.event_name) && !startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/') }}
     runs-on: ubuntu-latest
     concurrency:
       group: auto-rebase-${{ github.repository }}

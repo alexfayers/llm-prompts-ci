@@ -85,6 +85,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
 - Callers need the `sync-shared-files.yml` updates merged for disabled-auto-merge events and scheduled recovery.
 
+## Merge queue
+
+- The `merge-group` job in `pr-automation.yml` runs on `merge_group` events with `github.token`. `merge-group.js` reads the PR number from the group's `head_ref` and reads the PR before it sets any status. It reads the base branch's required checks. For each one named `pr-template-check`, `check-dependencies` or `codeowner-review`, or ending in ` / ` and one of them, it copies the PR head's commit status, or else its latest check run, to the group commit. A missing state is failure. It sets a required `up-to-date` to success, and `unblocked` from the PR's labels, failure when blocked. A `head_ref` with no PR number sets only `unblocked`, to failure.
+- A PR in the merge queue that gets a blocked label is removed from it with the automation token: on a `labeled` event, and when `syncLabel` or `check-dependencies` adds the label.
+- `rebase-prs.js` skips a base branch whose rules include `merge_queue`, and changes no label or status on it.
+- The `automate` and `rebase-queue` jobs skip `merge_group` events and `workflow_run` events of `gh-readonly-queue/` branches.
+
 ## PR template
 
 - `pr-template.yml` runs on this repo's PRs with `pull_request_target`. Callers run it with `workflow_call`. It also fails on a missing PR body.

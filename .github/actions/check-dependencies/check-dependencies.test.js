@@ -20,7 +20,7 @@ function fixture({ body, labels = [], states = {}, labelledBy = 'github-actions[
       },
     },
   };
-  const removeClient = { rest: { issues: { removeLabel: async ({ name }) => calls.push(['removeLabel', name]) } } };
+  const removeClient = { graphql: async () => ({ repository: { pullRequest: { id: 'PR', isInMergeQueue: false } } }), rest: { issues: { removeLabel: async ({ name }) => calls.push(['removeLabel', name]) } } };
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7, head: { sha: 'abc' }, base: { ref: 'main' }, body, labels: labels.map((name) => ({ name })) } } };
   const core = { info() {}, warning() {} };
   return { github, context, core, calls, getOctokit: () => removeClient, token: 'actions-token', removeClient };
