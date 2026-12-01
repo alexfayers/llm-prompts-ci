@@ -24,7 +24,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared values
 
-- `.github/repos.json` holds the `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `repo`, `package` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js` and `copilot-setup-steps.js`.
+- `.github/repos.json` holds the `owner` and `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `repo`, `package` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js`, `copilot-setup-steps.js` and `repo-refs.js`.
   - `package` is the tool name and never changes. Upgrade smoke matches its `repo` input against it, and `.deps/` checkouts use it.
   - A login in `apps` with `[bot]` added passes `codeowner-review` without a review on the shared-files and release branches.
   - Shared workflows take the ci repo from `job.workflow_repository`, not from a literal name.
@@ -32,6 +32,15 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - `.node-version` sets the Node version of CI and the upgrade smoke job. `sync-shared-files.yml` copies it to each repo. The shared Renovate preset skips `.node-version`, and only this repo's `renovate.json` updates it.
 - The upgrade smoke, paths parity and prompt checks workflows read `repos.json` and `.node-version` at their own workflow commit.
 - This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `ci.yml`.
+
+## Repo refs
+
+- `.github/scripts/repo-refs.js` reads and rewrites `owner/name` refs to the repos in `.github/repos.json`. It reads every regular file git tracks in the folder, except `CHANGELOG.md` and symlinks.
+  - `--fix --from OLD --to NEW DIR` maps each pair of the old registry to the new one, ci by `ci` and repos by `package`. A name matches only as a whole token, longest first, and `.git` may follow it. uv.lock git URLs change as text and keep their commits.
+  - `--check REGISTRY [--from OLD] DIR` reads refs after `github.com/`, `github.com:`, `githubusercontent.com/`, `github>`, `uses: `, `repository: `, `-R `, `--repo ` or `repos/`, and `owner/name#N`. It fails on a ref to a registry `ci`, `repo` or `package` name that is not a current pair, when the owner is the registry or `--from` owner, or the name is not a current `ci` or `repo` name. So `other/ci` passes. With `WORKFLOW_REPOSITORY` set, it also fails when the registry's `owner/ci` differs from it.
+  - `--verify REGISTRY [--from OLD] DIR` calls `gh api` to check that each `uses:` ref to a registry repo resolves, and that each old pair redirects to its new name.
+- The sync runs `--fix` from the caller's copy of `repos.json` before it writes the new copy, so a registry change rewrites each caller's refs in its sync PR.
+- `repo-refs.yml` runs `--check` on the PR head with the registry at its own workflow commit. In a caller, it also runs `uv lock --check`. The `pr-template` check compares the `repos.json` copy. Both read the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. This repo calls it from `repo-refs-check.yml`, and the sync copies that caller.
 
 ## Blocked PRs
 

@@ -1,4 +1,5 @@
 {
+  "owner": "alexfayers",
   "ci": "llm-prompts-ci",
   "apps": ["alexfayers-auto-cd", "fayers-ai-ci"],
   "repos": [

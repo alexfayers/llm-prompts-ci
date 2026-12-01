@@ -1,0 +1,37 @@
+name: Repo refs
+
+on:
+  workflow_call:
+
+jobs:
+  repo-refs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: caller
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: workflow
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: workflow/.node-version
+      - name: Check the repo refs
+        run: node workflow/.github/scripts/repo-refs.js --check workflow/.github/repos.json caller
+        env:
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
+      - id: paths
+        run: echo "dir=$(jq -r --arg repo "$REPO" '.repos[] | select(.repo == $repo) | .["paths-dir"]' workflow/.github/repos.json)" >> "$GITHUB_OUTPUT"
+        env:
+          REPO: ${{ github.event.repository.name }}
+      - if: steps.paths.outputs.dir != ''
+        uses: astral-sh/setup-uv@v10.4.0
+      - name: Check uv.lock is up to date
+        if: steps.paths.outputs.dir != ''
+        working-directory: caller
+        run: uv lock --check

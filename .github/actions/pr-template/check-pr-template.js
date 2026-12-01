@@ -94,7 +94,7 @@ async function findSharedFileIssues(github, context, files) {
     }
   };
   const issues = [];
-  for (const file of renderFiles(context.repo.repo, context.repo.owner)) {
+  for (const file of renderFiles(context.repo.repo)) {
     if (deleted.has(file.to)) {
       issues.push(`"${file.to}" is deleted, but ${CANONICAL_REPO} shares it`);
       continue;

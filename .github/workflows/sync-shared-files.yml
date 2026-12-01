@@ -25,6 +25,8 @@ on:
       - .github/shared-files.json
       - .github/scripts/shared-files.js
       - .github/scripts/keep-with-inputs.js
+      - .github/scripts/repo-refs.js
+      - .github/workflows/repo-refs-check.yml
       - .github/workflows/sync-shared-files.yml
       - .github/repos.json
   workflow_dispatch:
@@ -70,10 +72,17 @@ jobs:
           repository: ${{ github.repository_owner }}/${{ matrix.repo }}
           token: ${{ steps.releaser.outputs.token }}
           path: target
-      - run: node .github/scripts/shared-files.js target "$REPO" "$OWNER"
+      - name: Rewrite repo refs
+        run: |
+          old="target/$DIRECTORY/repos.json"
+          if [ -f "$old" ]; then
+            node .github/scripts/repo-refs.js --fix --from "$old" --to .github/repos.json target
+          fi
+        env:
+          DIRECTORY: ${{ matrix['paths-dir'] }}
+      - run: node .github/scripts/shared-files.js target "$REPO"
         env:
           REPO: ${{ matrix.repo }}
-          OWNER: ${{ github.repository_owner }}
       - run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target
         env:
           REPO: ${{ matrix.repo }}
@@ -91,6 +100,7 @@ jobs:
 
             - Copy the shared files listed in ${{ github.event.repository.name }}'s `.github/shared-files.json`.
             - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of ${{ github.event.repository.name }} to `.deps/`, which `.gitignore` lists.
+            - Rewrite the refs to the repos in `.github/repos.json` of ${{ github.event.repository.name }}, when they changed since the last sync.
             - Keep this repo's own inputs to the project automation caller.
 
             ## Why

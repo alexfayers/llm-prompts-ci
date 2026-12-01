@@ -5,8 +5,8 @@ const { keepWithInputs } = require('./keep-with-inputs.js');
 const ROOT = path.join(__dirname, '..', '..');
 const readOwn = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-function renderFiles(repo, owner) {
-  const { ci, repos } = JSON.parse(readOwn('.github/repos.json'));
+function renderFiles(repo) {
+  const { owner, ci, repos } = JSON.parse(readOwn('.github/repos.json'));
   const { package: pkg, 'paths-dir': pathsDir } = repos.find((entry) => entry.repo === repo) ?? {};
   const values = { repo, owner, ci, package: pkg, 'paths-dir': pathsDir, 'paths-package': pathsDir?.replace(/^src\//, '').replaceAll('/', '.') };
   const placeholders = (text) => [...text.matchAll(/\{([\w-]+)\}/g)].map(([, key]) => key);
@@ -20,8 +20,8 @@ function renderFiles(repo, owner) {
     }));
 }
 
-function sync(target, repo, owner) {
-  for (const { to, content, keepCallerInputs } of renderFiles(repo, owner)) {
+function sync(target, repo) {
+  for (const { to, content, keepCallerInputs } of renderFiles(repo)) {
     const file = path.join(target, to);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, keepCallerInputs && fs.existsSync(file) ? keepWithInputs(content, fs.readFileSync(file, 'utf8')) : content);
@@ -29,8 +29,8 @@ function sync(target, repo, owner) {
 }
 
 if (require.main === module) {
-  const [target, repo, owner] = process.argv.slice(2);
-  sync(target, repo, owner);
+  const [target, repo] = process.argv.slice(2);
+  sync(target, repo);
 }
 
 module.exports = { renderFiles, sync };
