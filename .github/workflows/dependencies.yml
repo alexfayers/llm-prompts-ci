@@ -18,9 +18,6 @@ on:
         required: false
       CI_BOT_PRIVATE_KEY:
         required: false
-      PROJECTS_TOKEN:
-        description: Unused. Callers that still pass it keep working.
-        required: false
 
 jobs:
   check-dependencies:
