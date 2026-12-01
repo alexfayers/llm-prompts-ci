@@ -72,7 +72,7 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
 test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own commit', () => {
   const checks = read('.github', 'workflows', 'prompt-checks.yml');
   assert.match(checks, ownCommitUrl);
-  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.package == "llm-prompts"\) \| \.repo'/);
+  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo'/);
 });
 
 test('workflows take the ci repo from the workflow context', () => {
