@@ -93,8 +93,8 @@ jobs:
           path: target
           branch: bot/shared-files
           delete-branch: true
-          commit-message: 'chore: sync shared files from ${{ github.event.repository.name }}'
-          title: 'chore: sync shared files from ${{ github.event.repository.name }}'
+          commit-message: 'ci(sync): sync shared files from ${{ github.event.repository.name }}'
+          title: 'ci(sync): sync shared files from ${{ github.event.repository.name }}'
           body: |
             ## What
 
