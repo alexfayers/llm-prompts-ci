@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       repo:
-        description: Tool under test, one of the packages in this workflow repo's .github/repos.json.
+        description: Tool under test, an id or package in this workflow repo's .github/repos.json.
         required: true
         type: string
 
@@ -39,15 +39,13 @@ jobs:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
       - name: Check the tool name
         env:
-          PACKAGE: ${{ inputs.repo }}
+          NAME: ${{ inputs.repo }}
         run: |
           registry="$RUNNER_TEMP/repos.json"
-          repo_of() { jq -er --arg package "$1" '.repos[] | select(.package == $package) | .repo' "$registry"; }
-          if ! repo="$(repo_of "$PACKAGE")"; then
-            echo "::error::repo must be one of $(jq -r '.repos | map(.package) | join(", ")' "$registry"), not '$PACKAGE'"
+          if ! jq -er --arg name "$NAME" '.repos[] | select(.id == $name or .package == $name) | "TOOL_ID=\(.id)\nTOOL_REPO=\(.repo)\nTOOL_PACKAGE=\(.package)"' "$registry" >> "$GITHUB_ENV"; then
+            echo "::error::repo must be one of $(jq -r '.repos | map(.id) | join(", ")' "$registry"), not '$NAME'"
             exit 1
           fi
-          echo "TOOL_REPO=$repo" >> "$GITHUB_ENV"
           echo "PROMPTS_REPO=$(repo_of llm-prompts)" >> "$GITHUB_ENV"
 
       - uses: astral-sh/setup-uv@v10.4.0
@@ -157,7 +155,6 @@ jobs:
 
       - name: Point the tool at the PR head
         env:
-          REPO: ${{ inputs.repo }}
           OWNER: ${{ github.repository_owner }}
         run: |
           uv run --isolated --no-project --with tomlkit python - <<'PY'
@@ -166,7 +163,7 @@ jobs:
 
           import tomlkit
 
-          repo, ref = os.environ["REPO"], os.environ["HEAD_SHA"]
+          repo, ref = os.environ["TOOL_PACKAGE"], os.environ["HEAD_SHA"]
           path = Path(os.environ["LLM_PROMPTS_HOME"]) / "llm-prompts" / "config" / "config.toml"
           doc = tomlkit.parse(path.read_text(encoding="utf-8"))
           tool = next((t for t in doc["tools"] if t["name"] == repo), None)
@@ -185,7 +182,7 @@ jobs:
       - name: Update again
         run: llm-prompts update
       - name: Check the cline-hooks hooks still run
-        if: inputs.repo != 'cline-hooks'
+        if: env.TOOL_ID != 'hooks'
         run: |
           export CLINE_HOOKS_DATA_DIR="$RUNNER_TEMP/cline-hooks-check"
           out="$(cline-hook plugins 2>&1)" || { printf '%s\n' "$out"; echo '::error::cline-hook plugins failed'; exit 1; }
