@@ -16,7 +16,7 @@ test('keeps the with block of the target job after the uses line', () => {
   automate:
     uses: owner/ci/.github/workflows/pr-automation.yml@main
     with:
-      up-to-date-paths: |
+      sample-input: |
         src/**
         docs/**
 
@@ -30,7 +30,7 @@ test('keeps the with block of the target job after the uses line', () => {
       checks: read
     uses: owner/ci/.github/workflows/pr-automation.yml@main
     with:
-      up-to-date-paths: |
+      sample-input: |
         src/**
         docs/**
 

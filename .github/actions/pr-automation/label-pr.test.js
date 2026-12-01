@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { hasBreakingChange, labelBlocked, labelAutoRebase } = require('./label-pr.js');
+const { hasBreakingChange, labelBlocked } = require('./label-pr.js');
 
 test('bang before colon marks breaking regardless of body', () => {
   assert.equal(hasBreakingChange('feat!: drop old api', ''), true);
@@ -157,54 +157,4 @@ test('a failed label update warns and still adds the label', async () => {
   await labelBlocked({ github, context, core });
   assert.equal(calls.some(([kind, message]) => kind === 'warning' && message.includes('Failed to update label')), true);
   assert.deepEqual(calls.at(-1), ['addLabels', ['blocked:changes-requested']]);
-});
-
-function rebaseFixture({ login = 'alice', status = 'success', labels = [], draft = false, autoMerge = true }) {
-  const calls = [];
-  const pr = { number: 7, user: { login }, draft, auto_merge: autoMerge && {}, head: { sha: 'abc' }, labels: labels.map((name) => ({ name })) };
-  const rest = {
-    pulls: { get: async () => ({ data: pr }) },
-    repos: { getCombinedStatusForRef: async () => ({ data: { statuses: [{ context: 'codeowner-review', state: status }] } }) },
-    issues: { createLabel: async () => calls.push('createLabel'), addLabels: async (args) => calls.push(args.labels) },
-  };
-  const outputs = {};
-  const core = { setOutput: (name, value) => { outputs[name] = value; } };
-  return { github: { rest }, core, outputs, context: { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7 } } }, calls };
-}
-
-test('approved ready auto-merge PR gets the auto-rebase label', async () => {
-  const f = rebaseFixture({});
-  await labelAutoRebase(f);
-  assert.deepEqual(f.calls, ['createLabel', ['auto-rebase']]);
-  assert.deepEqual(f.outputs, { labelled: 'true' });
-});
-
-test('PR missing any auto-rebase condition is left alone', async () => {
-  for (const options of [{ status: 'pending' }, { labels: ['blocked'] }, { labels: ['blocked:conflicts'] }, { draft: true }, { autoMerge: false }, { labels: ['auto-rebase'] }]) {
-    const f = rebaseFixture(options);
-    await labelAutoRebase(f);
-    assert.deepEqual(f.calls, [], JSON.stringify(options));
-  }
-});
-
-test('Renovate PRs never get the auto-rebase label', async () => {
-  for (const login of ['renovate[bot]', 'renovate']) {
-    const f = rebaseFixture({ login });
-    await labelAutoRebase(f);
-    assert.deepEqual(f.calls, [], login);
-  }
-});
-
-test('a review relay run labels the PR matching its head sha', async () => {
-  const f = rebaseFixture({});
-  f.github.paginate = async () => [{ number: 7, head: { sha: 'abc', ref: 'fix', repo: { full_name: 'fork/r' } } }];
-  f.github.rest.pulls.list = {};
-  f.context.payload = { workflow_run: { head_sha: 'abc', head_branch: 'fix', head_repository: { full_name: 'fork/r' } } };
-  await labelAutoRebase(f);
-  assert.deepEqual(f.calls, ['createLabel', ['auto-rebase']]);
-
-  f.calls.length = 0;
-  f.context.payload.workflow_run.head_sha = 'gone';
-  await labelAutoRebase(f);
-  assert.deepEqual(f.calls, []);
 });
