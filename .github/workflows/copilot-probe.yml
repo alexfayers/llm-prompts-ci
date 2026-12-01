@@ -1,0 +1,32 @@
+name: Copilot probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to request a Copilot review on.
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - id: ci-bot
+        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
+          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
+      - name: Request a Copilot review
+        env:
+          GH_TOKEN: ${{ steps.ci-bot.outputs.token }}
+          MINTED: ${{ steps.ci-bot.outputs.token != secrets.PROJECTS_TOKEN }}
+        run: |
+          echo "app token minted: $MINTED"
+          gh api -i -X POST "repos/${{ github.repository }}/pulls/${{ inputs.pr }}/copilot-code-review"
