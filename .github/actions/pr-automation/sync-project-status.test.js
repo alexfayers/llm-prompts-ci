@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { findPullRequest, isBlocked, isReleasePr, resolveStatus, setStatus, sync } = require('./sync-project-status.js');
+const { PROJECT_ID, findPullRequest, isBlocked, isReleasePr, resolveStatus, setStatus, sync } = require('./sync-project-status.js');
 
 const openPr = { state: 'OPEN', isDraft: false, reviewDecision: null };
 const reviewedAs = (...states) => ({ latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) } });
@@ -83,7 +83,6 @@ test('the project status sync runs on PR comment events', () => {
   assert.match(action, /- name: Sync project status\n      if: \|[^]*?github.event_name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
 });
 
-const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
 const trackedGithub = () => {
   const queries = [];
   const github = {

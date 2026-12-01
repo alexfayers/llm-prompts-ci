@@ -15,6 +15,13 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check the automation token
+      if: inputs.automation-token == ''
+      shell: bash
+      run: |
+        echo "::error::The automation-token input is empty. Check that the CI app token was minted."
+        exit 1
+
     - uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}

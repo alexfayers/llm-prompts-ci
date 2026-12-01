@@ -1,17 +1,17 @@
-# llm-prompts-ci
+# ci
 
-Shared GitHub Actions for the llm-prompts, cline-hooks and mcp-memory repositories.
+Shared GitHub Actions for the fayers-ai prompts, hooks and memory repos.
 Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Secrets
 
-- Callers: `CI_BOT_CLIENT_ID`, `CI_BOT_PRIVATE_KEY`, `PROJECTS_TOKEN`.
+- Callers: `CI_BOT_CLIENT_ID`, `CI_BOT_PRIVATE_KEY`.
 - This repo: `RELEASER_CLIENT_ID`, `RELEASER_PRIVATE_KEY`.
 - Callers and this repo: `APP_CLIENT_ID`, `APP_PRIVATE_KEY` of the org app. Each app token uses them when both are set, in place of `CI_BOT_*` or `RELEASER_*`. Callers that name their secrets must pass them.
 
 ## Renovate
 
-- Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>alexfayers/llm-prompts-ci"]`. Add only the repo's own settings.
+- Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>fayers-ai/ci"]`. Add only the repo's own settings.
 
 ## Blocked PRs
 

@@ -51,7 +51,7 @@ jobs:
           echo "PROMPTS_REPO=$(repo_of llm-prompts)" >> "$GITHUB_ENV"
 
       - uses: astral-sh/setup-uv@v10.4.0
-      - uses: alexfayers/llm-prompts-ci/.github/actions/setup-just@main
+      - uses: fayers-ai/ci/.github/actions/setup-just@main
       - uses: actions/setup-node@v7
         with:
           node-version-file: ${{ runner.temp }}/.node-version

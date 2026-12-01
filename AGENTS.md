@@ -81,7 +81,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - To keep that message, the queue reads the commit statuses of each open PR in the paths on every run. It reuses the list it already read for the required checks.
 - Only PRs that change the paths join the queue. Required-check selection ignores `up-to-date`.
 - The queue sets `up-to-date` with the job's `GITHUB_TOKEN`, so the calling job needs `statuses: write`. Callers add `up-to-date` as a required check sourced from GitHub Actions.
-- A PR event starts the queue with a `rebase-queue` repository dispatch, so a queue run that GitHub cancels never shows on the PR. Dispatch runs use the `rebase-dispatch` concurrency group. The ci-bot token needs Contents write, including the `PROJECTS_TOKEN` fallback.
+- A PR event starts the queue with a `rebase-queue` repository dispatch, so a queue run that GitHub cancels never shows on the PR. Dispatch runs use the `rebase-dispatch` concurrency group. The ci-bot token needs Contents write.
 - Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
 - Callers need the `sync-shared-files.yml` updates merged for disabled-auto-merge events and scheduled recovery.
 
