@@ -1,11 +1,8 @@
 name: Copilot probe
 
 on:
-  workflow_dispatch:
-    inputs:
-      pr:
-        description: PR number to request a Copilot review on.
-        required: true
+  push:
+    branches: [alexfayers/copilot-probe-1201]
 
 permissions:
   contents: read
@@ -29,4 +26,4 @@ jobs:
           MINTED: ${{ steps.ci-bot.outputs.token != secrets.PROJECTS_TOKEN }}
         run: |
           echo "app token minted: $MINTED"
-          gh api -i -X POST "repos/${{ github.repository }}/pulls/${{ inputs.pr }}/copilot-code-review"
+          gh api -i -X POST "repos/${{ github.repository }}/pulls/119/copilot-code-review"
