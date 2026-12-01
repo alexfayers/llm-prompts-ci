@@ -25,12 +25,19 @@ test('missing body does not throw', () => {
   assert.equal(hasBreakingChange('feat: add widget', undefined), false);
 });
 
-function blockedFixture({ reviewDecision = null, reviews = [], labels = [], events = [], state = 'OPEN', createLabelError = null }) {
+function blockedFixture({ reviewDecision = null, reviews = [], labels = [], events = [], state = 'OPEN', createLabelError = null, existingLabel = {}, updateLabelError = null }) {
   const calls = [];
+  let created;
   const issues = {
     createLabel: async (args) => {
       calls.push(['createLabel', args.name]);
+      created = args;
       if (createLabelError) throw createLabelError;
+    },
+    getLabel: async ({ name }) => ({ data: { name, color: created.color.toUpperCase(), description: created.description, ...existingLabel } }),
+    updateLabel: async (args) => {
+      calls.push(['updateLabel', args.name]);
+      if (updateLabelError) throw updateLabelError;
     },
     addLabels: async (args) => calls.push(['addLabels', args.labels]),
     removeLabel: async () => assert.fail('removal must use the token client'),
@@ -124,8 +131,32 @@ test('existing blocked label does not stop labelling', async () => {
     createLabelError: Object.assign(new Error('already exists'), { status: 422 }),
   });
   await labelBlocked({ github, context, core });
-  assert.deepEqual(calls.at(-1), ['addLabels', ['blocked:changes-requested']]);
+  assert.deepEqual(calls.slice(-2), [['createLabel', 'blocked:changes-requested'], ['addLabels', ['blocked:changes-requested']]]);
   assert.equal(calls.some(([kind]) => kind === 'warning'), false);
+});
+
+test('an existing label with another color or description is updated', async () => {
+  for (const existingLabel of [{ color: '000000' }, { description: 'Old text' }]) {
+    const { github, context, core, calls } = blockedFixture({
+      reviewDecision: 'CHANGES_REQUESTED',
+      createLabelError: Object.assign(new Error('already exists'), { status: 422 }),
+      existingLabel,
+    });
+    await labelBlocked({ github, context, core });
+    assert.deepEqual(calls.slice(-2), [['updateLabel', 'blocked:changes-requested'], ['addLabels', ['blocked:changes-requested']]]);
+  }
+});
+
+test('a failed label update warns and still adds the label', async () => {
+  const { github, context, core, calls } = blockedFixture({
+    reviewDecision: 'CHANGES_REQUESTED',
+    createLabelError: Object.assign(new Error('already exists'), { status: 422 }),
+    existingLabel: { description: 'Old text' },
+    updateLabelError: new Error('forbidden'),
+  });
+  await labelBlocked({ github, context, core });
+  assert.equal(calls.some(([kind, message]) => kind === 'warning' && message.includes('Failed to update label')), true);
+  assert.deepEqual(calls.at(-1), ['addLabels', ['blocked:changes-requested']]);
 });
 
 function rebaseFixture({ login = 'alice', status = 'success', labels = [], draft = false, autoMerge = true }) {

@@ -97,16 +97,16 @@ test('scheduled recovery leaves unanswered waits and other statuses unchanged', 
 test('scheduled recovery labels an owner approval wait and asks the needed owners', async () => {
   const f = scheduled({ author: 'stranger', files: [OWNED_FILE], labels: ['review:non-owner'], copilotComments: [{ id: 1 }] });
   await recover(f);
-  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', `Needs the owner to comment "${approvalComment}"`]]);
+  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', 'Needs an approving review from the owner']]);
   assert.deepEqual(f.labelCalls, [['createLabel', 'review:agent'], ['createLabel', 'review:owner'], ['createLabel', 'review:non-owner'], ['createLabel', 'pending:approval'], ['addLabels', ['pending:approval']]]);
-  assert.deepEqual(f.requests, [[7, ['alice', 'bob']]]);
+  assert.deepEqual(f.requests, [[7, ['alice', 'bob', OWNER]]]);
 });
 
 test('scheduled recovery writes only the listed head and skips labels after a push', async () => {
   const f = scheduled({ author: 'stranger', files: [OWNED_FILE], labels: ['review:non-owner'], copilotComments: [{ id: 1 }] });
   f.live.head.sha = 'def';
   await recover(f);
-  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', `Needs the owner to comment "${approvalComment}"`]]);
+  assert.deepEqual(f.calls, [['abc', 'codeowner-review', 'pending', 'Needs an approving review from the owner']]);
   assert.deepEqual(f.labelCalls, []);
   assert.deepEqual(f.requests, []);
 });
@@ -276,7 +276,43 @@ test('review:agent passes and drops the pending requests of the owners', async (
 });
 
 test('review:owner passes on the owner approved comment, ignoring case and spaces, and requests no one', async () => {
-  assert.deepEqual(await outcome({ labels: ['review:owner'], comments: [[OWNER.toUpperCase(), ' Approved\n', AFTER]] }), [['success'], []]);
+  assert.deepEqual(await outcome({ author: OWNER, labels: ['review:owner'], comments: [[OWNER.toUpperCase(), ' Approved\n', AFTER]] }), [['success'], []]);
+});
+
+const KEPT_DIFF = [{ filename: 'README.md', status: 'modified', patch: '@@ -1 +1 @@\n+b' }];
+
+test('review:owner on another author PR passes on the owner approving review, not the comment', async () => {
+  for (const [name, options, expected] of [
+    ['approving review', { reviews: [[OWNER.toUpperCase(), 'APPROVED']] }, 'success'],
+    ['approved comment', { comments: [[OWNER, 'approved', AFTER]] }, 'pending'],
+    ['a later change request', { reviews: [[OWNER, 'APPROVED'], [OWNER, 'CHANGES_REQUESTED']] }, 'pending'],
+    ['a review before a push that changed the diff', { reviews: [[OWNER, 'APPROVED', false, 'old', '', BEFORE]] }, 'pending'],
+    ['a review submitted after a push on the older head', { reviews: [[OWNER, 'APPROVED', false, 'old', '', AFTER]] }, 'pending'],
+    ['a review on an older head the push kept', { reviews: [[OWNER, 'APPROVED', false, 'old', '', AFTER]], diffs: { abc: KEPT_DIFF, old: KEPT_DIFF } }, 'success'],
+    ['a dismissed review', { reviews: [[OWNER, 'DISMISSED']] }, 'pending'],
+    ['an approval that was dismissed', { reviews: [[OWNER, 'APPROVED'], [OWNER, 'DISMISSED']] }, 'pending'],
+  ]) {
+    const f = tiered({ labels: ['review:owner'], ...options });
+    await gate(f);
+    assert.deepEqual(f.calls.map(([, , state]) => state), [expected], name);
+  }
+});
+
+test('an owner tier asks the repo owner for a review on another author PR and keeps the request', async () => {
+  for (const [name, options, expected] of [
+    ['review:owner', { labels: ['review:owner'], requested: ['alice'] }, [[[7, [OWNER]]], [[7, ['alice']]]]],
+    ['review:owner already requested', { labels: ['review:owner'], requested: [OWNER] }, [[], []]],
+    ['an owner approval a push voided', { labels: ['review:owner'], reviews: [[OWNER, 'APPROVED', false, 'old', '', BEFORE]] }, [[[7, [OWNER]]], []]],
+    ['an owner comment-only review', { labels: ['review:owner'], reviews: [[OWNER, 'COMMENTED']] }, [[[7, [OWNER]]], []]],
+    ['an owner change request', { labels: ['review:owner'], reviews: [[OWNER, 'CHANGES_REQUESTED']] }, [[], []]],
+    ['a dismissed approval', { labels: ['review:owner'], reviews: [[OWNER, 'APPROVED'], [OWNER, 'DISMISSED']] }, [[[7, [OWNER]]], []]],
+    ['review:non-owner', { labels: ['review:non-owner'] }, [[[7, ['alice', 'bob', OWNER]]], []]],
+    ['the owner PR', { author: OWNER, labels: ['review:owner'] }, [[], []]],
+  ]) {
+    const f = tiered(options);
+    await gate(f);
+    assert.deepEqual([f.requests, f.removals], expected, name);
+  }
 });
 
 test('review:owner stays pending without the owner approved comment', async () => {
@@ -286,7 +322,7 @@ test('review:owner stays pending without the owner approved comment', async () =
     ['another user', [['friend', 'approved', AFTER]]],
     ['the old owner-reviewed label', [], ['owner-reviewed']],
   ]) {
-    assert.deepEqual(await outcome({ labels, comments }), [['pending'], []], name);
+    assert.deepEqual(await outcome({ author: OWNER, labels, comments }), [['pending'], []], name);
   }
 });
 
@@ -306,7 +342,7 @@ test('the owner approval comment text comes from .github/review.json', () =>
   withReviewConfig({ approvalComment: 'Ship It', owner: OWNER }, async (load) => {
     const { gate: configuredGate, tierResult: configuredTierResult } = load();
     for (const [body, expected] of [['ship it', 'success'], ['approved', 'pending']]) {
-      const f = tiered({ labels: ['review:owner'], comments: [[OWNER, body, AFTER]] });
+      const f = tiered({ author: OWNER, labels: ['review:owner'], comments: [[OWNER, body, AFTER]] });
       await configuredGate(f);
       assert.deepEqual(f.calls.map(([, , state]) => state), [expected], body);
     }
@@ -324,48 +360,51 @@ test('without an owner in review.json the repo owning account is the owner', () 
   withReviewConfig({ approvalComment }, async (load) => {
     const { gate: configuredGate } = load();
     for (const [author, expected] of [['owner', 'success'], [OWNER, 'pending']]) {
-      const f = tiered({ labels: ['review:owner'], labelEvents: [['review:owner', 'owner', BEFORE]], comments: [[author, approvalComment, AFTER]] });
+      const f = tiered({ author: 'owner', labels: ['review:owner'], labelEvents: [['review:owner', 'owner', BEFORE]], comments: [[author, approvalComment, AFTER]] });
       await configuredGate(f);
       assert.deepEqual(f.calls.map(([, , state]) => state), [expected], author);
     }
   }));
 
 test('an owner approved comment before a push that changed the diff no longer holds', async () => {
-  assert.deepEqual(await outcome({ labels: ['review:owner'], comments: [[OWNER, 'approved', BEFORE]] }), [['pending'], []]);
+  assert.deepEqual(await outcome({ author: OWNER, labels: ['review:owner'], comments: [[OWNER, 'approved', BEFORE]] }), [['pending'], []]);
 });
 
 test('an owner approved comment before a rebase that kept the diff still holds', async () => {
   const diff = [{ filename: 'README.md', status: 'modified', patch: '@@ -1 +1 @@\n+b' }];
-  const options = { labels: ['review:owner'], comments: [[OWNER, 'approved', BEFORE]], activities: [['abc', PUSHED, 'force_push', 'old']], diffs: { abc: diff, old: diff } };
+  const options = { author: OWNER, labels: ['review:owner'], comments: [[OWNER, 'approved', BEFORE]], activities: [['abc', PUSHED, 'force_push', 'old']], diffs: { abc: diff, old: diff } };
   assert.deepEqual(await outcome(options), [['success'], []]);
 });
 
-test('review:non-owner needs the owner comment and a write collaborator approval, and asks the review owners', async () => {
-  const approved = [OWNER, 'approved', AFTER];
+test('review:non-owner needs the owner approval and a write collaborator approval, and asks the review owners', async () => {
+  const approved = [OWNER, 'APPROVED'];
+  const friend = ['friend', 'APPROVED'];
+  const [all, others] = [[[7, ['alice', 'bob', OWNER]]], [[7, ['alice', 'bob']]]];
   for (const [name, options, expected] of [
-    ['nothing', {}, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['owner comment only', { comments: [approved] }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['collaborator review only', { reviews: [['friend', 'APPROVED']], permission: 'write' }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['both', { comments: [approved], reviews: [['friend', 'APPROVED']], permission: 'write' }, [['success'], []]],
-    ['approved comment', { comments: [approved, ['friend', 'Approved', AFTER]], permission: 'admin' }, [['success'], []]],
-    ['a read-only approver', { comments: [approved], reviews: [['friend', 'APPROVED']], permission: 'read' }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['a later change request', { comments: [approved], reviews: [['friend', 'APPROVED'], ['friend', 'CHANGES_REQUESTED']], permission: 'write' }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['the author approving', { author: 'friend', comments: [approved], reviews: [['friend', 'APPROVED']], permission: 'write' }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['the owner reviewing instead of commenting', { comments: [approved], reviews: [[OWNER, 'APPROVED']], permission: 'write' }, [['pending'], [[7, ['alice', 'bob']]]]],
-    ['a Copilot approval', { comments: [approved], reviews: [['copilot-pull-request-reviewer[bot]', 'APPROVED', true]], permission: 'write' }, [['pending'], [[7, ['alice', 'bob']]]]],
+    ['nothing', {}, [['pending'], all]],
+    ['owner review only', { reviews: [approved] }, [['pending'], others]],
+    ['collaborator review only', { reviews: [friend], permission: 'write' }, [['pending'], all]],
+    ['both', { reviews: [approved, friend], permission: 'write' }, [['success'], []]],
+    ['approved comment', { reviews: [approved], comments: [['friend', 'Approved', AFTER]], permission: 'admin' }, [['success'], []]],
+    ['a read-only approver', { reviews: [approved, friend], permission: 'read' }, [['pending'], others]],
+    ['a later change request', { reviews: [approved, friend, ['friend', 'CHANGES_REQUESTED']], permission: 'write' }, [['pending'], others]],
+    ['the author approving', { author: 'friend', reviews: [approved, friend], permission: 'write' }, [['pending'], others]],
+    ['the owner commenting instead of reviewing', { comments: [[OWNER, 'approved', AFTER]], reviews: [friend], permission: 'write' }, [['pending'], all]],
+    ['the owner PR with the owner comment', { author: OWNER, comments: [[OWNER, 'approved', AFTER]], reviews: [friend], permission: 'write' }, [['success'], []]],
+    ['a Copilot approval', { reviews: [approved, ['copilot-pull-request-reviewer[bot]', 'APPROVED', true]], permission: 'write' }, [['pending'], others]],
   ]) {
     assert.deepEqual(await outcome({ labels: ['review:non-owner'], ...options }), expected, name);
   }
 });
 
-test('review:non-owner asks nobody for files without review owners', async () => {
-  assert.deepEqual(await outcome({ labels: ['review:non-owner'], files: ['README.md'] }), [['pending'], []]);
+test('review:non-owner asks only the repo owner for files without review owners', async () => {
+  assert.deepEqual(await outcome({ labels: ['review:non-owner'], files: ['README.md'] }), [['pending'], [[7, [OWNER]]]]);
 });
 
 test('a tier label the repo owner did not add counts as review:non-owner', async () => {
   const f = tiered({ labels: ['review:agent'], labelEvents: [['review:agent', 'friend', BEFORE]] });
   await gate(f);
-  assert.deepEqual([f.calls.map(([, , state]) => state), f.requests], [['pending'], [[7, ['alice', 'bob']]]]);
+  assert.deepEqual([f.calls.map(([, , state]) => state), f.requests], [['pending'], [[7, ['alice', 'bob', OWNER]]]]);
 });
 
 test('a tier label whose last add was by the owner counts', async () => {
@@ -375,13 +414,13 @@ test('a tier label whose last add was by the owner counts', async () => {
 });
 
 test('another collaborator approval before a push that changed the diff no longer holds', async () => {
-  const options = { labels: ['review:non-owner'], comments: [[OWNER, 'approved', AFTER]], permission: 'write', activities: [['abc', PUSHED, 'push', 'old']] };
-  assert.deepEqual((await outcome({ ...options, reviews: [['friend', 'APPROVED', false, 'old', '', BEFORE]] }))[0], ['pending']);
-  assert.deepEqual((await outcome({ ...options, comments: [...options.comments, ['friend', 'approved', BEFORE]] }))[0], ['pending']);
+  const options = { labels: ['review:non-owner'], reviews: [[OWNER, 'APPROVED']], permission: 'write', activities: [['abc', PUSHED, 'push', 'old']] };
+  assert.deepEqual((await outcome({ ...options, reviews: [...options.reviews, ['friend', 'APPROVED', false, 'old', '', BEFORE]] }))[0], ['pending']);
+  assert.deepEqual((await outcome({ ...options, comments: [['friend', 'approved', BEFORE]] }))[0], ['pending']);
 });
 
 test('an approved comment from a bot does not count as another approval', async () => {
-  const options = { labels: ['review:non-owner'], comments: [[OWNER, 'approved', AFTER], ['some-bot', 'approved', AFTER, 'Bot']], permission: 'write' };
+  const options = { labels: ['review:non-owner'], reviews: [[OWNER, 'APPROVED']], comments: [['some-bot', 'approved', AFTER, 'Bot']], permission: 'write' };
   assert.deepEqual((await outcome(options))[0], ['pending']);
 });
 

@@ -1,0 +1,11 @@
+name: PR review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    uses: ./.github/workflows/pr-review.yml
