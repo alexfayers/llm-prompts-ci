@@ -13,8 +13,8 @@ test('sync writes every shared file to its place in the caller repo', () => {
   fs.mkdirSync(path.dirname(workflow), { recursive: true });
   fs.writeFileSync(workflow, 'jobs:\n  automate:\n    with:\n      own-input: kept\n');
 
-  sync(target, 'cline-hooks');
-  const { owner, ci } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
+  const { owner, ci, repos } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
+  sync(target, repos.find(({ package: pkg }) => pkg === 'cline-hooks').repo);
 
   const read = (file) => fs.readFileSync(path.join(target, file), 'utf8');
   assert.strictEqual(read('.github/pr-body.json'), fs.readFileSync(path.join(ROOT, '.github', 'pr-body.json'), 'utf8'));

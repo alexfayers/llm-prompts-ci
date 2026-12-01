@@ -34,7 +34,8 @@ on:
       CI_BOT_PRIVATE_KEY:
         required: false
       PROJECTS_TOKEN:
-        required: true
+        description: Unused. Callers that still pass it keep working.
+        required: false
 
 jobs:
   automate:
@@ -48,17 +49,15 @@ jobs:
       statuses: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/pr-automation@main
+      - uses: fayers-ai/ci/.github/actions/pr-automation@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
-          projects-token: ${{ secrets.PROJECTS_TOKEN }}
           github-token: ${{ github.token }}
           project: ${{ inputs.project }}
           review-owners: ${{ inputs.review-owners }}
@@ -83,14 +82,13 @@ jobs:
       statuses: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/rebase-queue@main
+      - uses: fayers-ai/ci/.github/actions/rebase-queue@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
           up-to-date-paths: ${{ inputs.up-to-date-paths }}

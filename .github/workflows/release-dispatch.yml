@@ -22,7 +22,7 @@ jobs:
           CI_REPO: ${{ job.workflow_repository }}
         run: echo "name=${CI_REPO#*/}" >> "$GITHUB_OUTPUT"
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
