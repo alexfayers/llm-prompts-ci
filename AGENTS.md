@@ -55,6 +55,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - A push may drop a changed line only when the base branch changed that same line between the old and new merge-base, so a push without a rebase may not drop lines. It may not add, reorder or repeat lines. A push that leaves the diff unreadable voids the comment.
   - Tiers that ask no one remove the pending review requests of the owners. Other `codeowner-review` waits and min-reviews still apply.
   - The gate runs on PR comments and PR reviews. Reviews also reach it through the `PR review` relay. A tier label the repo owner did not add last counts as `review:non-owner`. An approval from another collaborator counts only while no later push changed the PR diff. Automation creates the tier labels when a PR first waits for an approval.
+- `pr-automation` requests a Copilot review with the automation token when a PR is marked ready, or opened as ready, without the `review:agent` label.
 - When a PR closes, merged or not, automation removes `blocked:checks`, `blocked:conflicts`, `blocked:changes-requested`, `pending:approval` and `auto-rebase-active`.
 - Except for state labels on a closed PR, automation removes a label only when the last `labeled` event for it came from automation. GitHub records no event when someone re-adds a label that is already there.
 - Review submissions and dismissals re-run labelling only in repos with a `pr-review.yml` relay.

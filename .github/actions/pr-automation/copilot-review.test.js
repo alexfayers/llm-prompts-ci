@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { holdAutoMerge, waitForReview } = require('./copilot-review.js');
+const { holdAutoMerge, requestReview, waitForReview } = require('./copilot-review.js');
 
 function holdFixture({ autoMerge = true, reviews = [], inline = [], issueComments = [], graphqlError } = {}) {
   const calls = [];
@@ -73,4 +73,43 @@ test('stops waiting once the PR is back in draft', wait({ polls: [{ pr: { draft:
 test('holds the review check pending before polling', async () => {
   const calls = await wait({ polls: [{ reviews: [copilotOn('abc')] }] }, true, 0)();
   assert.deepEqual(calls, [['abc', 'codeowner-review', 'pending'], 'poll']);
+});
+
+function requestFixture(action, { draft = false, labels = [], error } = {}) {
+  const calls = [];
+  const warnings = [];
+  const github = {
+    request: async (route, params) => {
+      if (error) {
+        throw new Error(error);
+      }
+      calls.push([route, params.pull_number]);
+    },
+  };
+  const pull_request = { number: 7, draft, labels: labels.map((name) => ({ name })) };
+  const context = { repo: { owner: 'owner', repo: 'r' }, payload: { action, pull_request } };
+  const core = { warning: (message) => warnings.push(message) };
+  return { run: () => requestReview({ github, context, core }), calls, warnings };
+}
+
+const REQUEST = ['POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', 7];
+
+for (const [name, action, options, expected] of [
+  ['requests a review when a PR is marked ready', 'ready_for_review', {}, [REQUEST]],
+  ['requests a review when a PR opens as ready', 'opened', {}, [REQUEST]],
+  ['skips a PR that opens as a draft', 'opened', { draft: true }, []],
+  ['skips a ready PR with the review:agent label', 'ready_for_review', { labels: ['review:agent'] }, []],
+  ['skips other actions', 'synchronize', {}, []],
+]) {
+  test(name, async () => {
+    const fixture = requestFixture(action, options);
+    await fixture.run();
+    assert.deepEqual(fixture.calls, expected);
+  });
+}
+
+test('warns when the review request fails', async () => {
+  const fixture = requestFixture('ready_for_review', { error: 'Not Found' });
+  await fixture.run();
+  assert.deepEqual(fixture.warnings, ['Failed to request a Copilot review: Not Found']);
 });

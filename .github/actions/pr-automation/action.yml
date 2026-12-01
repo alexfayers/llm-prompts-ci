@@ -1,8 +1,8 @@
 name: PR automation
-description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approved comment, assign the repo owner to their own review:owner PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
+description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approved comment, assign the repo owner to their own review:owner PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
 inputs:
   automation-token:
-    description: Token for enabling auto-merge and for removing blocked labels. Unlike github.token, it makes these changes start new workflow runs. In a private repo, scope the token to that repo only.
+    description: Token for enabling auto-merge, requesting Copilot reviews and removing blocked labels. Unlike github.token, it makes these changes start new workflow runs. In a private repo, scope the token to that repo only.
     required: true
   projects-token:
     description: Token for the Project GraphQL status sync. In a private repo, scope the token to that repo only.
@@ -34,6 +34,19 @@ runs:
         script: |
           const { waitForReview } = require(`${process.env.ACTION_PATH}/copilot-review.js`)
           core.setOutput('reviewed', await waitForReview({ github, context }))
+
+    - name: Request a Copilot review
+      if: github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "ready_for_review"]'), github.event.action)
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        retries: 3
+        retry-exempt-status-codes: 400,401,403,404,409,422
+        github-token: ${{ inputs.automation-token }}
+        script: |
+          const { requestReview } = require(`${process.env.ACTION_PATH}/copilot-review.js`)
+          await requestReview({ github, context, core })
 
     - name: Codeowner review gate
       if: |
