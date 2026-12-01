@@ -1,6 +1,7 @@
 const { BLOCKED_LABEL, ensureLabel, labelledByBot } = require('../pr-automation/label-pr.js');
 const { findPullRequest, isReleasePr } = require('../pr-automation/sync-project-status.js');
 const { setUnblocked } = require('../blocked/blocked.js');
+const { dequeue } = require('../pr-automation/merge-group.js');
 const { DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock } = require('../pr-automation/label-conflicts.js');
 
 const DISPATCH_EVENT = 'dependencies-recheck';
@@ -41,6 +42,11 @@ async function evaluate({ github, removeClient, context, core, delay }, listed) 
     if (!names.includes(DEPENDENCIES_LABEL.name)) {
       await ensureLabel(github, core, context.repo, DEPENDENCIES_LABEL);
       await github.rest.issues.addLabels({ ...target, labels: [DEPENDENCIES_LABEL.name] });
+      try {
+        await dequeue(removeClient, core, target, DEPENDENCIES_LABEL.name);
+      } catch (error) {
+        core.warning(`Failed to remove PR #${pr.number} from the merge queue: ${error.message}`);
+      }
       names.push(DEPENDENCIES_LABEL.name);
     }
   } else {

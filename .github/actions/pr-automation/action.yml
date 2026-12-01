@@ -1,8 +1,8 @@
 name: PR automation
-description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
+description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, label PRs ready to auto-rebase, copy the PR-only checks and blocked labels to merge groups, remove a PR from the merge queue when it gets a blocked label, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested, pending:approval and auto-rebase-active labels when a PR closes.
 inputs:
   automation-token:
-    description: Token for enabling auto-merge, requesting Copilot reviews, removing blocked labels and the Project GraphQL status sync. Unlike github.token, it makes these changes start new workflow runs.
+    description: Token for enabling auto-merge, requesting Copilot reviews, removing blocked labels, removing PRs from the merge queue and the Project GraphQL status sync. Unlike github.token, it makes these changes start new workflow runs.
     required: true
   github-token:
     description: Token used for labeling the PR and reading repo contents.
@@ -127,6 +127,30 @@ runs:
         script: |
           const { labelBlocked } = require(`${process.env.ACTION_PATH}/label-pr.js`)
           await labelBlocked({ github, removeClient: getOctokit(process.env.AUTOMATION_TOKEN), context, core })
+
+    - name: Copy the PR-only checks to the merge group
+      if: github.event_name == 'merge_group'
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { passMergeGroup } = require(`${process.env.ACTION_PATH}/merge-group.js`)
+          await passMergeGroup({ github, context, core })
+
+    - name: Remove a blocked PR from the merge queue
+      if: github.event_name == 'pull_request_target' && github.event.action == 'labeled'
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.automation-token }}
+        script: |
+          const { dequeueBlocked } = require(`${process.env.ACTION_PATH}/merge-group.js`)
+          await dequeueBlocked({ github, context, core })
 
     - name: Label conflicting PR
       if: |

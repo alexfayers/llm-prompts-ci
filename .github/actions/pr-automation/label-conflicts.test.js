@@ -12,7 +12,7 @@ async function run({ mergeable, labels = [], reviewDecision = null, reviews = []
     paginate: async (method) => ({ pulls: open, rules, checks: runs })[method] ?? [...labels.flatMap((name) => [labelEvent('someone', name), labelEvent(actor, name)]), labelEvent('someone', 'other')],
     rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
   };
-  const removeClient = { rest: { issues: { removeLabel: record('removeLabel') } } };
+  const removeClient = { graphql: async () => ({ repository: { pullRequest: { id: 'PR', isInMergeQueue: false } } }), rest: { issues: { removeLabel: record('removeLabel') } } };
   const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', payload };
   await labelConflicts({ github, removeClient, context, core: { warning() {} }, delay: async () => {} });
   return changes;
