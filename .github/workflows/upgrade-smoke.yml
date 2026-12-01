@@ -46,7 +46,8 @@ jobs:
             echo "::error::repo must be one of $(jq -r '.repos | map(.id) | join(", ")' "$registry"), not '$NAME'"
             exit 1
           fi
-          echo "PROMPTS_REPO=$(repo_of llm-prompts)" >> "$GITHUB_ENV"
+          prompts_repo="$(jq -er '.repos[] | select(.id == "prompts") | .repo' "$registry")"
+          echo "PROMPTS_REPO=$prompts_repo" >> "$GITHUB_ENV"
 
       - uses: astral-sh/setup-uv@v10.4.0
       - uses: fayers-ai/ci/.github/actions/setup-just@main
