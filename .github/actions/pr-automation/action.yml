@@ -18,13 +18,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Check the automation token
-      if: inputs.automation-token == ''
-      shell: bash
-      run: |
-        echo "::error::The automation-token input is empty. Check that the CI app token was minted."
-        exit 1
-
     - name: Wait for a requested Copilot review
       id: wait-copilot
       if: github.event_name == 'pull_request_target' && github.event.action == 'review_requested'
@@ -40,7 +33,7 @@ runs:
           core.setOutput('reviewed', await waitForReview({ github, context }))
 
     - name: Request a Copilot review
-      if: github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "ready_for_review"]'), github.event.action)
+      if: inputs.automation-token != '' && github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "ready_for_review"]'), github.event.action)
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -86,6 +79,7 @@ runs:
 
     - name: Enable squash auto-merge
       if: |
+        inputs.automation-token != '' &&
         github.event_name == 'pull_request_target' &&
         (github.event.action == 'ready_for_review' ||
         (contains(fromJSON('["opened", "reopened"]'), github.event.action) && !github.event.pull_request.draft))
@@ -126,7 +120,7 @@ runs:
         github-token: ${{ inputs.github-token }}
         script: |
           const { labelBlocked } = require(`${process.env.ACTION_PATH}/label-pr.js`)
-          await labelBlocked({ github, removeClient: getOctokit(process.env.AUTOMATION_TOKEN), context, core })
+          await labelBlocked({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
     - name: Copy the PR-only checks to the merge group
       if: github.event_name == 'merge_group'
@@ -141,7 +135,7 @@ runs:
           await passMergeGroup({ github, context, core })
 
     - name: Remove a blocked PR from the merge queue
-      if: github.event_name == 'pull_request_target' && github.event.action == 'labeled'
+      if: inputs.automation-token != '' && github.event_name == 'pull_request_target' && github.event.action == 'labeled'
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -166,7 +160,7 @@ runs:
         github-token: ${{ inputs.github-token }}
         script: |
           const { labelConflicts } = require(`${process.env.ACTION_PATH}/label-conflicts.js`)
-          await labelConflicts({ github, removeClient: getOctokit(process.env.AUTOMATION_TOKEN), context, core })
+          await labelConflicts({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
     - name: Clear state labels on a closed PR
       if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
@@ -179,10 +173,10 @@ runs:
         github-token: ${{ inputs.github-token }}
         script: |
           const { clearStateLabels } = require(`${process.env.ACTION_PATH}/label-conflicts.js`)
-          await clearStateLabels({ github, removeClient: getOctokit(process.env.AUTOMATION_TOKEN), context, core })
+          await clearStateLabels({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
     - name: Hold auto-merge on a Copilot review without approval
-      if: steps.wait-copilot.outputs.reviewed == 'true' || (github.event_name == 'workflow_run' && contains(fromJSON('["PR review", "Copilot"]'), github.event.workflow_run.name))
+      if: inputs.automation-token != '' && (steps.wait-copilot.outputs.reviewed == 'true' || (github.event_name == 'workflow_run' && contains(fromJSON('["PR review", "Copilot"]'), github.event.workflow_run.name)))
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -196,6 +190,7 @@ runs:
     - name: Sync project status
       if: |
         inputs.project == 'true' &&
+        inputs.automation-token != '' &&
         !github.event.repository.private &&
         (github.event_name == 'schedule' ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
@@ -236,3 +231,10 @@ runs:
       with:
         repo-token: ${{ inputs.github-token }}
         sync-labels: true
+
+    - name: Fail on an empty automation token
+      if: ${{ !cancelled() && inputs.automation-token == '' }}
+      shell: bash
+      run: |
+        echo "::error::The automation-token input is empty. Check that the CI app token was minted."
+        exit 1
