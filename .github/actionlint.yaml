@@ -3,6 +3,6 @@ paths:
     ignore:
       - SC2016
   # shortcut: actionlint 1.7.12 lacks the job.workflow_* properties, drop these when a release adds them
-  .github/workflows/{paths-parity,upgrade-smoke}.yml:
+  .github/workflows/*.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined'

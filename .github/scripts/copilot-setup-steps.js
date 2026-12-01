@@ -3,18 +3,18 @@ const path = require('node:path');
 
 const DEPS_DIR = '.deps/';
 
-function copilotSetupSteps(template, repos, target) {
+function copilotSetupSteps(template, { repos }, target) {
   const checkout = template.match(/^ {6}- uses: actions\/checkout@.+$/m);
   if (!checkout) {
     throw new Error('The template has no actions/checkout step to copy.');
   }
-  const siblingCheckout = (repo) => `${checkout[0]}
+  const siblingCheckout = ({ repo, package: pkg }) => `${checkout[0]}
         with:
           repository: \${{ github.repository_owner }}/${repo}
-          path: ${DEPS_DIR}${repo}
+          path: ${DEPS_DIR}${pkg}
           persist-credentials: false
 `;
-  return template + repos.filter(({ repo }) => repo !== target).map(({ repo }) => siblingCheckout(repo)).join('');
+  return template + repos.filter(({ repo }) => repo !== target).map(siblingCheckout).join('');
 }
 
 function ignoreDeps(gitignore) {

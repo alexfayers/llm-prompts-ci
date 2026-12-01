@@ -17,6 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
+      - id: ci-repo
+        env:
+          CI_REPO: ${{ job.workflow_repository }}
+        run: echo "name=${CI_REPO#*/}" >> "$GITHUB_OUTPUT"
       - id: ci-bot
         uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
         with:
@@ -25,11 +29,11 @@ jobs:
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: llm-prompts-ci
+          repositories: ${{ steps.ci-repo.outputs.name }}
       - if: steps.ci-bot.outputs.token == ''
         run: echo "::error::GitHub App token was not minted" && exit 1
       - env:
           GH_TOKEN: ${{ steps.ci-bot.outputs.token }}
-          OWNER: ${{ github.repository_owner }}
+          CI_REPO: ${{ job.workflow_repository }}
           REPO: ${{ github.event.repository.name }}
-        run: gh api -X POST "repos/$OWNER/llm-prompts-ci/dispatches" -f event_type=release-please -f "client_payload[repo]=$REPO"
+        run: gh api -X POST "repos/$CI_REPO/dispatches" -f event_type=release-please -f "client_payload[repo]=$REPO"

@@ -6,8 +6,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const readOwn = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 function renderFiles(repo, owner) {
-  const pathsDir = JSON.parse(readOwn('.github/repos.json')).find((entry) => entry.repo === repo)?.['paths-dir'];
-  const values = { repo, owner, 'paths-dir': pathsDir, 'paths-package': pathsDir?.replace(/^src\//, '').replaceAll('/', '.') };
+  const { ci, repos } = JSON.parse(readOwn('.github/repos.json'));
+  const { package: pkg, 'paths-dir': pathsDir } = repos.find((entry) => entry.repo === repo) ?? {};
+  const values = { repo, owner, ci, package: pkg, 'paths-dir': pathsDir, 'paths-package': pathsDir?.replace(/^src\//, '').replaceAll('/', '.') };
   const placeholders = (text) => [...text.matchAll(/\{([\w-]+)\}/g)].map(([, key]) => key);
   const fill = (text) => text.replace(/\{([\w-]+)\}/g, (_, key) => values[key]);
   return JSON.parse(readOwn('.github/shared-files.json'))

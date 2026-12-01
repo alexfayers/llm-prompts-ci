@@ -5,22 +5,22 @@ const path = require('node:path');
 const { copilotSetupSteps, ignoreDeps } = require('./copilot-setup-steps.js');
 
 const template = fs.readFileSync(path.join(__dirname, '..', '..', 'templates', 'copilot-setup-steps.yml'), 'utf8');
-const repos = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'repos.json'), 'utf8'));
+const registry = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'repos.json'), 'utf8'));
+const { repos } = registry;
 
 test('checks out every listed repo except the target into .deps without credentials', () => {
   const pinned = template.replace(/actions\/checkout@\S+/, 'actions/checkout@v99');
-  const workflow = copilotSetupSteps(pinned, repos, 'cline-hooks');
+  const workflow = copilotSetupSteps(pinned, registry, 'cline-hooks');
   assert.ok(workflow.startsWith(pinned));
   assert.equal(
     workflow.slice(pinned.length),
     repos
-      .map(({ repo }) => repo)
-      .filter((repo) => repo !== 'cline-hooks')
+      .filter(({ repo }) => repo !== 'cline-hooks')
       .map(
-        (repo) => `      - uses: actions/checkout@v99
+        ({ repo, package: pkg }) => `      - uses: actions/checkout@v99
         with:
           repository: \${{ github.repository_owner }}/${repo}
-          path: .deps/${repo}
+          path: .deps/${pkg}
           persist-credentials: false
 `,
       )
@@ -35,7 +35,7 @@ test('reads only the contents of the repo', () => {
 
 test('checks out exactly the other repos for every repo in repos.json', () => {
   for (const { repo: target } of repos) {
-    const checkouts = [...copilotSetupSteps(template, repos, target).matchAll(/^ {10}repository: \$\{\{ github\.repository_owner \}\}\/(\S+)$/gm)];
+    const checkouts = [...copilotSetupSteps(template, registry, target).matchAll(/^ {10}repository: \$\{\{ github\.repository_owner \}\}\/(\S+)$/gm)];
     assert.deepEqual(
       checkouts.map(([, repo]) => repo),
       repos.map(({ repo }) => repo).filter((repo) => repo !== target),
@@ -45,7 +45,7 @@ test('checks out exactly the other repos for every repo in repos.json', () => {
 
 test('keeps a comment after the checkout version', () => {
   const commented = template.replace(/(actions\/checkout@\S+)/, '$1 # v7.0.0');
-  assert.match(copilotSetupSteps(commented, repos, 'cline-hooks'), /^ {6}- uses: actions\/checkout@\S+ # v7\.0\.0\n {8}with:$/m);
+  assert.match(copilotSetupSteps(commented, registry, 'cline-hooks'), /^ {6}- uses: actions\/checkout@\S+ # v7\.0\.0\n {8}with:$/m);
 });
 
 test('fails clearly when the template has no checkout step', () => {

@@ -24,10 +24,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared values
 
-- `.github/repos.json` lists the caller repos and their `paths-dir`. The sync, release and upgrade smoke workflows read it.
+- `.github/repos.json` holds the `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `repo`, `package` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js` and `copilot-setup-steps.js`.
+  - `package` is the tool name and never changes. Upgrade smoke matches its `repo` input against it, and `.deps/` checkouts use it.
+  - A login in `apps` with `[bot]` added passes `codeowner-review` without a review on the shared-files and release branches.
+  - Shared workflows take the ci repo from `job.workflow_repository`, not from a literal name.
 - `.github/scripts/constants.js` holds the release and shared-files branch names, the Renovate branches that need no review and the Copilot reviewer login. Workflows still name the release and shared-files branches and the Copilot login, and `ci-workflow.test.js` checks each workflow copy matches.
 - `.node-version` sets the Node version of CI and the upgrade smoke job. `sync-shared-files.yml` copies it to each repo. The shared Renovate preset skips `.node-version`, and only this repo's `renovate.json` updates it.
-- The upgrade smoke and paths parity workflows read `repos.json` and `.node-version` at their own workflow commit.
+- The upgrade smoke, paths parity and prompt checks workflows read `repos.json` and `.node-version` at their own workflow commit.
 - This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `ci.yml`.
 
 ## Blocked PRs

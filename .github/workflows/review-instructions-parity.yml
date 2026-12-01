@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       canonical-repo:
-        description: Repository holding the canonical copy, defaults to llm-prompts-ci in the caller's owner
+        description: Repository holding the canonical copy, defaults to the repo of this workflow
         type: string
         default: ''
       files:
@@ -19,13 +19,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Compare with the canonical copy in llm-prompts-ci
+      - name: Compare with the canonical copy
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          CANONICAL_REPO: ${{ inputs.canonical-repo || format('{0}/llm-prompts-ci', github.repository_owner) }}
+          CANONICAL_REPO: ${{ inputs.canonical-repo || job.workflow_repository }}
           FILES: ${{ inputs.files }}
         run: |
           if [ "$HEAD_REF" = bot/shared-files ]; then
