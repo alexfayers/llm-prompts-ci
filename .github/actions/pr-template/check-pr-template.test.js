@@ -5,6 +5,7 @@ const path = require('node:path');
 const { parseTemplateSections, findBodyIssues } = require('../../scripts/pr-body.js');
 const { check } = require('./check-pr-template.js');
 const { renderFiles } = require('../../scripts/shared-files.js');
+const { ci: CI } = require('../../repos.json');
 
 const TEMPLATE = `## Summary
 
@@ -239,7 +240,7 @@ test('check validates the live PR body, not the event payload body', async () =>
   assert.deepEqual(calls.map(([name]) => name), ['createComment']);
 });
 
-test('check fails a PR whose shared PR body files differ from the llm-prompts-ci copies', async () => {
+test(`check fails a PR whose shared PR body files differ from the ${CI} copies`, async () => {
   const failures = [];
   await runCheck({
     files: [],
@@ -248,14 +249,14 @@ test('check fails a PR whose shared PR body files differ from the llm-prompts-ci
   });
 
   assert.equal(failures.length, 1);
-  assert.match(failures[0], /"\.github\/PULL_REQUEST_TEMPLATE\.md" does not match the llm-prompts-ci copy/);
-  assert.match(failures[0], /"\.github\/pr-body\.json" does not match the llm-prompts-ci copy/);
+  assert.match(failures[0], new RegExp(`"\\.github\\/PULL_REQUEST_TEMPLATE\\.md" does not match the ${CI} copy`));
+  assert.match(failures[0], new RegExp(`"\\.github\\/pr-body\\.json" does not match the ${CI} copy`));
   assert.doesNotMatch(failures[0], /pr-body\.js"/);
 });
 
-test('check compares no shared files on llm-prompts-ci itself', async () => {
+test(`check compares no shared files on ${CI} itself`, async () => {
   const failures = [];
-  await runCheck({ files: [], repo: 'llm-prompts-ci', copies: { '.github/pr-body.json': null }, core: { setFailed: (message) => failures.push(message) } });
+  await runCheck({ files: [], repo: CI, copies: { '.github/pr-body.json': null }, core: { setFailed: (message) => failures.push(message) } });
 
   assert.deepEqual(failures, []);
 });
@@ -270,7 +271,7 @@ test('check skips a shared file that the PR head lacks, even when its base has i
 
   assert.equal(failures.length, 1);
   assert.doesNotMatch(failures[0], /pr-body\.json/);
-  assert.match(failures[0], /"\.github\/scripts\/pr-body\.js" does not match the llm-prompts-ci copy/);
+  assert.match(failures[0], new RegExp(`"\\.github\\/scripts\\/pr-body\\.js" does not match the ${CI} copy`));
 });
 
 test('check fails a PR that deletes or renames a shared file', async () => {
@@ -285,8 +286,8 @@ test('check fails a PR that deletes or renames a shared file', async () => {
   });
 
   assert.equal(failures.length, 1);
-  assert.match(failures[0], /"\.github\/pr-body\.json" is deleted, but llm-prompts-ci shares it/);
-  assert.match(failures[0], /"\.github\/AGENTS\.shared\.md" is deleted, but llm-prompts-ci shares it/);
+  assert.match(failures[0], new RegExp(`"\\.github\\/pr-body\\.json" is deleted, but ${CI} shares it`));
+  assert.match(failures[0], new RegExp(`"\\.github\\/AGENTS\\.shared\\.md" is deleted, but ${CI} shares it`));
 });
 
 test('check rejects when reading the PR copy fails for a reason other than a missing file', async () => {
@@ -301,12 +302,12 @@ test('check fails a PR whose copy differs from the shared file rendered for its 
     repo: 'cline-hooks',
     copies: {
       'release-please-config.json': fs.readFileSync(path.join(ROOT, 'templates', 'release-please-config.json'), 'utf8'),
-      '.github/workflows/project-automation.yml': automation.replace('uses: ./', 'uses: o/llm-prompts-ci/').replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
+      '.github/workflows/project-automation.yml': automation.replace('uses: ./', `uses: o/${CI}/`).replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
     },
     core: { setFailed: (message) => failures.push(message) },
   });
 
   assert.equal(failures.length, 1);
-  assert.match(failures[0], /"release-please-config\.json" does not match the llm-prompts-ci copy/);
+  assert.match(failures[0], new RegExp(`"release-please-config\\.json" does not match the ${CI} copy`));
   assert.doesNotMatch(failures[0], /project-automation/);
 });

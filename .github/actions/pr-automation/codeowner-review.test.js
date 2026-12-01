@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { gate, recover } = require('./codeowner-review.js');
 const { approvalComment, owner: OWNER } = require('../../review.json');
+const { apps } = require('../../repos.json');
 
 process.env.REVIEW_OWNERS = '/prompts/ @alice bob';
 
@@ -144,10 +145,8 @@ test('bot PRs pass without review only from known-safe branches', async () => {
     ['renovate[bot]', 'feature/all-minor-patch', [], [], 'pending'],
     ['dependabot[bot]', 'renovate/all-minor-patch', [], [], 'pending'],
     ['stranger', 'renovate/all-minor-patch', [], [], 'pending'],
-    ['alexfayers-auto-cd[bot]', 'bot/shared-files', [], [], 'success'],
-    ['alexfayers-auto-cd[bot]', 'bot/other', [], [], 'pending'],
-    ['llm-prompts-ci[bot]', 'bot/shared-files', [], [], 'success'],
-    ['llm-prompts-ci[bot]', 'bot/other', [], [], 'pending'],
+    ...apps.flatMap((app) => [[`${app}[bot]`, 'bot/shared-files', [], [], 'success'], [`${app}[bot]`, 'bot/other', [], [], 'pending']]),
+    ['other-app[bot]', 'bot/shared-files', [], [], 'pending'],
     ['renovate[bot]', 'bot/shared-files', [], [], 'pending'],
     ['constructor', 'bot/shared-files', [], [], 'pending'],
   ]) {

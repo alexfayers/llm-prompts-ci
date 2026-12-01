@@ -4,11 +4,11 @@ on:
   workflow_call:
     inputs:
       canonical-repo:
-        description: Repository holding the canonical copy, defaults to llm-prompts-ci in the caller's owner
+        description: Repository holding the canonical copy, defaults to the repo of this workflow
         type: string
         default: ''
       directory:
-        description: Folder of the caller that holds tool_paths.py and path_migration.py, defaults to the caller's paths-dir in llm-prompts-ci's .github/repos.json
+        description: Folder of the caller that holds tool_paths.py and path_migration.py, defaults to the caller's paths-dir in this workflow repo's .github/repos.json
         type: string
         default: ''
 
@@ -19,13 +19,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Compare with the canonical copies in llm-prompts-ci
+      - name: Compare with the canonical copies
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          CANONICAL_REPO: ${{ inputs.canonical-repo || format('{0}/llm-prompts-ci', github.repository_owner) }}
+          CANONICAL_REPO: ${{ inputs.canonical-repo || job.workflow_repository }}
           DIRECTORY: ${{ inputs.directory }}
           REPO: ${{ github.event.repository.name }}
           REPOS_URL: https://raw.githubusercontent.com/${{ job.workflow_repository }}/${{ job.workflow_sha }}/.github/repos.json
@@ -35,7 +35,7 @@ jobs:
             exit 0
           fi
           if [ -z "$DIRECTORY" ]; then
-            DIRECTORY="$(curl -fsSL "$REPOS_URL" | jq -er --arg repo "$REPO" '.[] | select(.repo == $repo) | .["paths-dir"]')"
+            DIRECTORY="$(curl -fsSL "$REPOS_URL" | jq -er --arg repo "$REPO" '.repos[] | select(.repo == $repo) | .["paths-dir"]')"
           fi
           for name in tool_paths.py path_migration.py; do
             gh api -H 'Accept: application/vnd.github.raw+json' "repos/$HEAD_REPO/contents/$DIRECTORY/$name?ref=$HEAD_SHA" > mirror.py

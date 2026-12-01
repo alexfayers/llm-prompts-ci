@@ -7,7 +7,7 @@ const { keepWithInputs } = require('../../scripts/keep-with-inputs.js');
 
 const MARKER = '<!-- pr-template-check -->';
 const YAPPY_MARKER = '<!-- pr-yappy-check -->';
-const CANONICAL_REPO = 'llm-prompts-ci';
+const { ci: CANONICAL_REPO } = require('../../repos.json');
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-]tests?\.[^/]+$/;
 

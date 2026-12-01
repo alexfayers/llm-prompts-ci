@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: repos
-        run: echo "repos=$(jq -c . .github/repos.json)" >> "$GITHUB_OUTPUT"
+        run: echo "repos=$(jq -c .repos .github/repos.json)" >> "$GITHUB_OUTPUT"
   sync:
     needs: plan
     runs-on: ubuntu-latest
@@ -84,18 +84,18 @@ jobs:
           path: target
           branch: bot/shared-files
           delete-branch: true
-          commit-message: 'chore: sync shared files from llm-prompts-ci'
-          title: 'chore: sync shared files from llm-prompts-ci'
+          commit-message: 'chore: sync shared files from ${{ github.event.repository.name }}'
+          title: 'chore: sync shared files from ${{ github.event.repository.name }}'
           body: |
             ## What
 
-            - Copy the shared files listed in llm-prompts-ci's `.github/shared-files.json`.
-            - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of llm-prompts-ci to `.deps/`, which `.gitignore` lists.
+            - Copy the shared files listed in ${{ github.event.repository.name }}'s `.github/shared-files.json`.
+            - Write the Copilot setup steps to `.github/workflows/copilot-setup-steps.yml`. They check out the other repos in `.github/repos.json` of ${{ github.event.repository.name }} to `.deps/`, which `.gitignore` lists.
             - Keep this repo's own inputs to the project automation caller.
 
             ## Why
 
-            - llm-prompts-ci is the one place that edits these files.
+            - ${{ github.event.repository.name }} is the one place that edits these files.
             - Copilot review, release-please, `contribute check-body`, CI and workflow triggers read this repo's own files.
       - if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
         run: gh pr merge --auto --squash "$PR_URL"

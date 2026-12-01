@@ -3,11 +3,11 @@ const { copilotHold, isCopilotReview, copilotWaitAnswered } = require('./copilot
 const { syncLabel, ensureLabel, PENDING_APPROVAL_LABEL } = require('./label-pr.js');
 const { APPROVAL_COMMENT, ownerLogin, TIERS, NEEDS_TIER_LABEL, tierResult } = require('./tiers.js');
 const { RELEASE_BRANCH, SHARED_FILES_BRANCH, RENOVATE_SAFE_BRANCHES } = require('../../scripts/constants.js');
+const { apps } = require('../../repos.json');
 
 const SAFE_BOT_BRANCHES = {
   'renovate[bot]': RENOVATE_SAFE_BRANCHES,
-  'alexfayers-auto-cd[bot]': [SHARED_FILES_BRANCH, RELEASE_BRANCH],
-  'llm-prompts-ci[bot]': [SHARED_FILES_BRANCH, RELEASE_BRANCH],
+  ...Object.fromEntries(apps.map((app) => [`${app}[bot]`, [SHARED_FILES_BRANCH, RELEASE_BRANCH]])),
 };
 const IGNORED_REVIEW_STATES = ['COMMENTED', 'PENDING'];
 const WRITE_PERMISSIONS = ['admin', 'write'];

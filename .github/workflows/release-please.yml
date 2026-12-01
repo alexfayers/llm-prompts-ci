@@ -49,7 +49,7 @@ jobs:
           repo-url: ${{ github.repository_owner }}/${{ inputs.repo }}
       - uses: actions/checkout@v7
         with:
-          repository: ${{ github.repository_owner }}/llm-prompts-ci
+          repository: ${{ job.workflow_repository }}
           ref: main
           path: .shared-automation
       - uses: actions/github-script@v9

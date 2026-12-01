@@ -20,9 +20,11 @@ test('sync-shared-files.yml runs on a change to every file of the manifest', () 
     assert.ok(sync.includes(`      - ${from}\n`), from);
   }
   assert.match(sync, /include: \$\{\{ fromJSON\(needs\.plan\.outputs\.repos\) \}\}/);
-  assert.match(sync, /jq -c \. \.github\/repos\.json/);
-  const repos = JSON.parse(read('.github', 'repos.json'));
-  assert.deepStrictEqual(repos.map(({ repo }) => repo), ['llm-prompts', 'cline-hooks', 'mcp-memory']);
+  assert.match(sync, /jq -c \.repos \.github\/repos\.json/);
+  const { repos } = JSON.parse(read('.github', 'repos.json'));
+  for (const key of ['repo', 'package']) {
+    assert.equal(new Set(repos.map((entry) => entry[key])).size, repos.length, key);
+  }
   for (const { repo, 'paths-dir': dir } of repos) {
     assert.ok(dir.startsWith('src/'), repo);
   }
@@ -45,7 +47,7 @@ const ownCommitUrl = /https:\/\/raw\.githubusercontent\.com\/\$\{\{ job\.workflo
 test('paths-parity.yml reads the default folder from repos.json at its own commit', () => {
   const parity = read('.github', 'workflows', 'paths-parity.yml');
   assert.match(parity, ownCommitUrl);
-  assert.match(parity, /curl -fsSL "\$REPOS_URL" \| jq -er --arg repo "\$REPO" '\.\[\] \| select\(\.repo == \$repo\) \| \.\["paths-dir"\]'/);
+  assert.match(parity, /curl -fsSL "\$REPOS_URL" \| jq -er --arg repo "\$REPO" '\.repos\[\] \| select\(\.repo == \$repo\) \| \.\["paths-dir"\]'/);
 });
 
 test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', () => {
@@ -56,11 +58,26 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
   assert.match(smoke, /raw\.githubusercontent\.com\/\$WORKFLOW_REPO\/\$WORKFLOW_SHA\/\$file/);
   assert.match(smoke, /WORKFLOW_REPO: \$\{\{ job\.workflow_repository \}\}\n\s+WORKFLOW_SHA: \$\{\{ job\.workflow_sha \}\}/);
   assert.match(smoke, /node-version-file: \$\{\{ runner\.temp \}\}\/\.node-version/);
-  assert.match(smoke, /jq -r '\.\[\]\.repo' "\$RUNNER_TEMP\/repos\.json"/);
+  assert.match(smoke, /jq -r '\.repos\[\] \| "\\\(\.package\) \\\(\.repo\)"' "\$RUNNER_TEMP\/repos\.json"/);
+});
+
+test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own commit', () => {
+  const checks = read('.github', 'workflows', 'prompt-checks.yml');
+  assert.match(checks, ownCommitUrl);
+  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.package == "llm-prompts"\) \| \.repo'/);
+});
+
+test('workflows take the ci repo from the workflow context', () => {
+  const { ci } = JSON.parse(read('.github', 'repos.json'));
+  const ref = new RegExp(`(?<![\\w.$-])${ci}(?![\\w.-])`);
+  for (const name of fs.readdirSync(path.join(__dirname, '..', 'workflows'))) {
+    const lines = read('.github', 'workflows', name).split('\n').filter((line) => !/^\s*(- )?uses: /.test(line));
+    assert.deepEqual(lines.filter((line) => ref.test(line)), [], name);
+  }
 });
 
 test('releases.yml allows only the repos in repos.json', () => {
-  assert.match(read('.github', 'workflows', 'releases.yml'), /ALLOWED="\$\(jq -c 'map\(\.repo\)' \.github\/repos\.json\)"/);
+  assert.match(read('.github', 'workflows', 'releases.yml'), /ALLOWED="\$\(jq -c '\.repos \| map\(\.repo\)' \.github\/repos\.json\)"/);
 });
 
 const constants = require('./constants');

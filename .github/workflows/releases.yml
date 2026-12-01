@@ -26,7 +26,7 @@ jobs:
         env:
           REQUESTED: ${{ github.event.client_payload.repo || inputs.repo }}
         run: |
-          ALLOWED="$(jq -c 'map(.repo)' .github/repos.json)"
+          ALLOWED="$(jq -c '.repos | map(.repo)' .github/repos.json)"
           if [ -z "$REQUESTED" ]; then
             echo "repos=$ALLOWED" >> "$GITHUB_OUTPUT"
           elif jq -e --arg repo "$REQUESTED" 'index($repo)' <<< "$ALLOWED" > /dev/null; then
