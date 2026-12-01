@@ -35,7 +35,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           REPOS_URL: https://raw.githubusercontent.com/${{ job.workflow_repository }}/${{ job.workflow_sha }}/.github/repos.json
         run: |
-          repo="$(curl -fsSL "$REPOS_URL" | jq -er '.repos[] | select(.package == "llm-prompts") | .repo')"
+          repo="$(curl -fsSL "$REPOS_URL" | jq -er '.repos[] | select(.id == "prompts") | .repo')"
           uv run --isolated --no-project \
             --with "llm-prompts @ git+https://github.com/$OWNER/$repo.git@main" \
             python - <<'PY'

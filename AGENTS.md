@@ -12,7 +12,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `.github/shared-files.json` lists every file that `sync-shared-files.yml` copies to llm-prompts, cline-hooks and mcp-memory, with its place in the caller and its text replacements. `.github/scripts/shared-files.js` writes them.
   - The `pr-template` action checks that each caller copy matches. `review-instructions-parity.yml` and `paths-parity.yml` also check the review rules and the tool path files.
-  - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package.
+  - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package. `names.py` gives each tool's `repo`, `package` and `command` from the synced `repos.json`, and `OWN` for the caller.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
   - In `.github/review.json`, `approvalComment` is the owner approval comment text that `codeowner-review` accepts on the owner's own PRs, and `owner` is the repo owner's login. Without it, the account that owns the repo is the repo owner.
@@ -24,8 +24,8 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared values
 
-- `.github/repos.json` holds the `owner` and `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `repo`, `package` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js`, `copilot-setup-steps.js` and `repo-refs.js`.
-  - `package` is the tool name and never changes. Upgrade smoke matches its `repo` input against it, and `.deps/` checkouts use it.
+- `.github/repos.json` holds the `owner` and `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `id`, `repo`, `package`, `command` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js`, `copilot-setup-steps.js` and `repo-refs.js`.
+  - `id` is the stable key and never changes. `names.py` keys each tool by it, and upgrade smoke matches its `repo` input against it or the `package`. `.deps/` checkouts use `package`.
   - A login in `apps` with `[bot]` added passes `codeowner-review` without a review on the shared-files and release branches.
   - Shared workflows take the ci repo from `job.workflow_repository`, not from a literal name.
 - `.github/scripts/constants.js` holds the release and shared-files branch names, the Renovate branches that need no review and the Copilot reviewer login. Workflows still name the release and shared-files branches and the Copilot login, and `ci-workflow.test.js` checks each workflow copy matches.
