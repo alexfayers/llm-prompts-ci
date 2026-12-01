@@ -10,7 +10,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared files
 
-- `.github/shared-files.json` lists every file that `sync-shared-files.yml` copies to llm-prompts, cline-hooks and mcp-memory, with its place in the caller and its text replacements. `.github/scripts/shared-files.js` writes them.
+- `.github/shared-files.json` lists every file that `sync-shared-files.yml` copies to fayers-ai/prompts, fayers-ai/hooks and fayers-ai/memory, with its place in the caller and its text replacements. `.github/scripts/shared-files.js` writes them.
   - The `pr-template` action checks that each caller copy matches. `review-instructions-parity.yml` and `paths-parity.yml` also check the review rules and the tool path files.
   - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package. `names.py` gives each tool's `repo`, `package` and `command` from the synced `repos.json`, and `OWN` for the caller.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
@@ -101,12 +101,12 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - Callers run `upgrade-smoke.yml` with `workflow_call`.
 - HOME, the XDG folders and `LLM_PROMPTS_HOME` point at a temporary folder.
 - Shims make `sudo`, `systemctl` and `launchctl` fail, so `mcp-memory setup-service` installs no system service. The shims stay on PATH for the caller's recipes.
-- The shims are a shortcut. Replace them with `MCP_MEMORY_NO_SERVICE=1` once mcp-memory#260 is in the latest release.
+- The shims are a shortcut. Replace them with `MCP_MEMORY_NO_SERVICE=1` once fayers-ai/memory#260 is in the latest release.
 - The job runs the mcp-memory server itself on a free `MCP_MEMORY_PORT`.
 - It installs the Claude Code CLI and the latest releases with `llm-prompts setup` and `llm-prompts install claude-code`. It checks that each tool is at its latest release and that Claude Code has the memory server, then runs `just upgrade-seed`.
 - It points the `repo` tool's config entry at the PR head commit, then runs `llm-prompts update`. It restarts the memory server, then runs `just upgrade-smoke` and `llm-prompts update` again.
-- Outside cline-hooks, it then runs `cline-hook plugins` and `.github/scripts/upgrade-smoke-hooks.sh cline-hook`. It fails if a command fails or cline-hooks logs an error.
-- `.github/scripts/upgrade-smoke-hooks.sh` runs each hook command in `~/.claude/settings.json` that matches its optional regex argument on a PreToolUse `Read` payload. It fails if a command's program is missing or the command fails. The job reads it at its own workflow commit, and `sync-shared-files.yml` copies it to each repo for the cline-hooks `upgrade-smoke` recipe.
+- Outside fayers-ai/hooks, it then runs `cline-hook plugins` and `.github/scripts/upgrade-smoke-hooks.sh cline-hook`. It fails if a command fails or the cline-hooks log has an error.
+- `.github/scripts/upgrade-smoke-hooks.sh` runs each hook command in `~/.claude/settings.json` that matches its optional regex argument on a PreToolUse `Read` payload. It fails if a command's program is missing or the command fails. The job reads it at its own workflow commit, and `sync-shared-files.yml` copies it to each repo for the fayers-ai/hooks `upgrade-smoke` recipe.
 - Each tool's start is proven by one step:
   - llm-prompts: `llm-prompts update`.
   - mcp-memory: "Restart the memory server".
