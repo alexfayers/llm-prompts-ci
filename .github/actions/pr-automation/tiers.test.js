@@ -18,6 +18,11 @@ test('review:owner needs the owner approval only', async () => {
   assert.equal((await tierResult(['review:owner'], approvals(true, false))).state, 'success');
 });
 
+test('the owner approval wait asks for a comment on the owner PR and for a review on another author PR', async () => {
+  assert.equal((await tierResult(['review:owner'], approvals(false, true))).description, 'Needs the owner to comment "approved"');
+  assert.equal((await tierResult(['review:owner'], approvals(false, true), true)).description, 'Needs an approving review from the owner');
+});
+
 test('review:non-owner needs the owner and another approval, and requests the review owners', async () => {
   for (const [owner, other, state] of [[false, true, 'pending'], [true, false, 'pending'], [true, true, 'success']]) {
     const result = await tierResult(['review:non-owner'], approvals(owner, other));

@@ -39,12 +39,21 @@ async function addLabels(github, core, target, labels) {
   }
 }
 
+/** Creates the label, or updates an existing label whose color or description differs. A failure only warns. */
 async function ensureLabel(github, core, { owner, repo }, { name, color, description }) {
   try {
     await github.rest.issues.createLabel({ owner, repo, name, color, description });
   } catch (error) {
     if (error.status !== 422) {
       core.warning(`Failed to create label "${name}": ${error.message}`);
+      return;
+    }
+    try {
+      const { data } = await github.rest.issues.getLabel({ owner, repo, name });
+      if (data.color.toLowerCase() === color.toLowerCase() && (data.description ?? '') === (description ?? '')) return;
+      await github.rest.issues.updateLabel({ owner, repo, name, color, description });
+    } catch (updateError) {
+      core.warning(`Failed to update label "${name}": ${updateError.message}`);
     }
   }
 }
