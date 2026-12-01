@@ -2,6 +2,7 @@ const { findPullRequest } = require('./sync-project-status.js');
 const { COPILOT_REVIEWER } = require('../../scripts/constants.js');
 
 const COPILOT_LOGINS = ['copilot', COPILOT_REVIEWER];
+const AGENT_TIER_LABEL = 'review:agent';
 
 const HOLD_MARKER = 'copilot-review-hold';
 const REQUEST_WINDOW_MS = 60000;
@@ -122,4 +123,21 @@ async function copilotWaitAnswered({ github, context, pr, status }) {
   return reviews.some(isCopilotReview) && !(await copilotRequested(github, context, pr));
 }
 
-module.exports = { copilotHold, holdAutoMerge, waitForReview, isCopilotReview, copilotWaitAnswered };
+/** Whether the PR event asks for a Copilot review: a PR marked ready, or opened as ready, without the review:agent label. */
+function wantsReview({ action, pull_request: pr }) {
+  const ready = action === 'ready_for_review' || (action === 'opened' && !pr.draft);
+  return ready && !pr.labels.some(({ name }) => name === AGENT_TIER_LABEL);
+}
+
+async function requestReview({ github, context, core }) {
+  if (!wantsReview(context.payload)) {
+    return;
+  }
+  try {
+    await github.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', { ...context.repo, pull_number: context.payload.pull_request.number });
+  } catch (error) {
+    core.warning(`Failed to request a Copilot review: ${error.message}`);
+  }
+}
+
+module.exports = { requestReview, copilotHold, holdAutoMerge, waitForReview, isCopilotReview, copilotWaitAnswered };
