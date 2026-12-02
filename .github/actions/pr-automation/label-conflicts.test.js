@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { labelConflicts, clearStateLabels } = require('./label-conflicts.js');
 
-async function run({ mergeable, labels = [], reviewDecision = null, reviews = [], actor = 'github-actions[bot]', open = [], rules = [], runs = [], statuses = [], payload = { pull_request: { number: 7, head: { sha: 'abc' }, base: { ref: 'main' } } } }) {
+async function run({ mergeable, labels = [], reviewDecision = null, reviews = [], actor = 'github-actions[bot]', open = [], rules = [], runs = [], commitStatuses = [], statuses = [], payload = { pull_request: { number: 7, head: { sha: 'abc' }, base: { ref: 'main' } } } }) {
   const changes = [];
   const states = [].concat(mergeable);
   const record = (kind) => async (args) => changes.push([kind, args.issue_number, args.labels ?? args.name]);
@@ -10,7 +10,7 @@ async function run({ mergeable, labels = [], reviewDecision = null, reviews = []
   const github = {
     graphql: async () => ({ repository: { pullRequest: { reviewDecision, latestOpinionatedReviews: { nodes: reviews }, mergeable: states.shift() ?? 'UNKNOWN', labels: { nodes: labels.map((name) => ({ name })) } } } }),
     paginate: async (method) => ({ pulls: open, rules, checks: runs })[method] ?? [...labels.flatMap((name) => [labelEvent('someone', name), labelEvent(actor, name)]), labelEvent('someone', 'other')],
-    rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getCombinedStatusForRef: async () => ({ data: { statuses: [] } }), getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
+    rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getCombinedStatusForRef: async () => ({ data: { statuses: commitStatuses } }), getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
   };
   const removeClient = { graphql: async () => ({ repository: { pullRequest: { id: 'PR', isInMergeQueue: false } } }), rest: { issues: { removeLabel: record('removeLabel') } } };
   const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', payload };
@@ -68,6 +68,20 @@ test('checks label follows failing required checks on the head commit', async ()
   ];
   for (const [options, expected] of cases) {
     assert.deepEqual(await run({ mergeable: 'MERGEABLE', rules: required, ...options }), expected, JSON.stringify(options));
+  }
+});
+
+test('checks label follows failing required commit statuses, except unblocked', async () => {
+  const rules = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'pr-template-check' }, { context: 'unblocked' }] } }];
+  const cases = [
+    [{ commitStatuses: [{ context: 'pr-template-check', state: 'failure' }] }, added],
+    [{ commitStatuses: [{ context: 'pr-template-check', state: 'error' }] }, added],
+    [{ commitStatuses: [{ context: 'pr-template-check', state: 'pending' }] }, []],
+    [{ commitStatuses: [{ context: 'unblocked', state: 'failure' }] }, []],
+    [{ commitStatuses: [{ context: 'pr-template-check', state: 'success' }], labels: ['blocked:checks'] }, [['removeLabel', 7, 'blocked:checks']]],
+  ];
+  for (const [options, expected] of cases) {
+    assert.deepEqual(await run({ mergeable: 'MERGEABLE', rules, ...options }), expected, JSON.stringify(options));
   }
 });
 

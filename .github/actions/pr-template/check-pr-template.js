@@ -5,7 +5,8 @@ const { parseTemplateSections, findBodyIssues, countWords, isLockfile, findYappy
 const { renderFiles } = require('../../scripts/shared-files.js');
 const { keepWithInputs } = require('../../scripts/keep-with-inputs.js');
 
-const MARKER = '<!-- pr-template-check -->';
+const STATUS_CONTEXT = 'pr-template-check';
+const MARKER = `<!-- ${STATUS_CONTEXT} -->`;
 const YAPPY_MARKER = '<!-- pr-yappy-check -->';
 const { ci: CANONICAL_REPO } = require('../../repos.json');
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
@@ -107,8 +108,23 @@ async function findSharedFileIssues(github, context, files) {
   return issues;
 }
 
-async function check({ github, context, core }) {
+function reporter(github, context) {
+  return (state, description) => github.rest.repos.createCommitStatus({ ...context.repo, sha: context.payload.pull_request.head.sha, context: STATUS_CONTEXT, state, description });
+}
+
+async function check({ github, context, core, status = false }) {
+  if (!status || !context.payload.pull_request) return run({ github, context, core, status });
+  try {
+    await run({ github, context, core, status });
+  } catch (error) {
+    await reporter(github, context)('error', `The PR template check could not run: ${error.message}`.slice(0, 140));
+    throw error;
+  }
+}
+
+async function run({ github, context, core, status }) {
   const pr = context.payload.pull_request;
+  const report = reporter(github, context);
   const body = pr && ((await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })).data.body ?? '');
   const files = pr && (await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 }));
   if (pr) {
@@ -119,6 +135,7 @@ async function check({ github, context, core }) {
     }
   }
   if (!pr || pr.user?.type === 'Bot') {
+    if (pr && status) await report('success', 'Bot PRs skip the template check');
     return;
   }
 
@@ -131,7 +148,8 @@ async function check({ github, context, core }) {
   const existing = await findStickyComment(github, context, MARKER);
 
   if (issues.length > 0) {
-    core.setFailed(`PR template check failed:\n${issues.map((m) => `- ${m}`).join('\n')}`);
+    if (status) await report('failure', `${issues.length} PR template problem(s), see the PR comment`);
+    else core.setFailed(`PR template check failed:\n${issues.map((m) => `- ${m}`).join('\n')}`);
     await upsertStickyComment(
       github,
       context,
@@ -145,6 +163,7 @@ async function check({ github, context, core }) {
   if (existing) {
     await upsertStickyComment(github, context, MARKER, 'PR template check passed.', existing);
   }
+  if (status) await report('success', 'The PR body follows the template');
 }
 
 module.exports = { check };

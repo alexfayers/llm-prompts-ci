@@ -15,7 +15,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Blocked PRs
 
-- Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` `pull_request_target` events, with `pull-requests: read` and `statuses: write`. Keep label events out of the main CI workflow, so a label change does not rerun the suite. `pull_request_target` gives fork PRs a token that can set the status. The workflow checks out no code.
+- The shared `project-automation.yml` sets the `unblocked` commit status on each PR event. It sets it from the PR's labels first, then the dependency check sets it last. The dependency check sets it to failure when it cannot read the PR's dependencies. `blocked.yml` sets it from the labels alone, so a caller that also runs `blocked.yml` can replace that failure.
 - A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. On a merge group it is failure while the PR is blocked. Add `unblocked` as a required check from any source.
 - Automation adds one label per reason:
   - `blocked:dependencies`: a "Depends on" or "Blocked by" link is open.
@@ -52,7 +52,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## PR template
 
-- Callers run `pr-template.yml` with `workflow_call`. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
+- The shared `project-automation.yml` sets the `pr-template-check` commit status. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
 - It also fails when the PR's copy of a file in `.github/shared-files.json` differs from the copy the sync writes for that repo. It skips a file that the PR does not have, unless the PR deletes it.
 
 ## Repo refs

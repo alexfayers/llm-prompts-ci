@@ -11,7 +11,7 @@ function fixture({ body, labels = [], states = {}, labelledBy = 'github-actions[
     rest: {
       pulls: { list() {}, get: async ({ pull_number }) => ({ data: [context.payload.pull_request, ...await github.paginate(github.rest.pulls.list, { state: 'open' })].find((pr) => pr?.number === pull_number) }) },
       checks: { listForRef() {} },
-      repos: { getBranchRules() {}, createCommitStatus: async ({ context: name, state, description }) => (name === 'unblocked' ? calls.push(['status', state]) : github.dependencies.push([state, description])) },
+      repos: { getBranchRules() {}, getCombinedStatusForRef: async () => ({ data: { statuses: [] } }), createCommitStatus: async ({ context: name, state, description }) => (name === 'unblocked' ? calls.push(['status', state]) : github.dependencies.push([state, description])) },
       issues: {
         listEvents() {},
         get: async ({ owner, repo, issue_number }) => ({ data: { state: states[`${owner}/${repo}#${issue_number}`] ?? 'closed' } }),
@@ -88,11 +88,11 @@ test('removing a blocked label that is already gone does not fail', async () => 
   assert.deepEqual(calls, [['status', 'success']]);
 });
 
-test('an API error sets no status and still fails', async () => {
+test('an API error sets unblocked to failure and still fails', async () => {
   const { github, context, core, calls } = fixture({ body: 'Depends on #1' });
   github.rest.issues.get = async () => { throw new Error('boom'); };
   await assert.rejects(check({ github, context, core }), /boom/);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(calls, [['status', 'failure']]);
   assert.deepEqual(github.dependencies, []);
 });
 

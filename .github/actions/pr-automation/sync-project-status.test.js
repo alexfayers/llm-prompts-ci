@@ -81,11 +81,11 @@ test('the codeowner review gate runs on pull_request_review events', () => {
 test('an empty automation token skips only its steps, then fails the job', () => {
   const steps = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').slice(1);
   const tokenSteps = steps.filter((step) => step.includes('github-token: ${{ inputs.automation-token }}'));
-  const fallbackSteps = steps.filter((step) => step.includes('AUTOMATION_TOKEN: ${{ inputs.automation-token }}'));
+  const fallbackSteps = steps.filter((step) => /AUTOMATION_TOKEN: \$\{\{ (inputs\.dependencies-token \|\| )?inputs\.automation-token \}\}/.test(step));
   assert.equal(tokenSteps.length, 5);
-  assert.equal(fallbackSteps.length, 3);
+  assert.equal(fallbackSteps.length, 4);
   for (const step of tokenSteps) assert.match(step.split('\n      uses: ')[0], /inputs.automation-token != ''/, step);
-  for (const step of fallbackSteps) assert.match(step, /removeClient: process.env.AUTOMATION_TOKEN \? getOctokit\(process.env.AUTOMATION_TOKEN\) : github/, step);
+  for (const step of fallbackSteps) assert.match(step, /removeClient: process.env.AUTOMATION_TOKEN \? getOctokit\(process.env.AUTOMATION_TOKEN\) : github|getOctokit, token: process.env.AUTOMATION_TOKEN \}/, step);
   assert.ok(steps.findIndex((step) => step.startsWith('Codeowner review gate')) < steps.length - 1);
   assert.match(steps.at(-1), /^Fail on an empty automation token\n      if: \$\{\{ !cancelled\(\) && inputs.automation-token == '' \}\}\n      shell: bash\n      run: \|\n        echo "::error::[^\n]*\n        exit 1\n$/);
 });
@@ -169,4 +169,13 @@ test('a scheduled run sets each open PR status from its state and skips release 
   };
   await sync({ github, context: { eventName: 'schedule', repo: { owner: 'o', repo: 'r' }, payload: {} }, core: { info() {} } });
   assert.deepEqual(updates, ['432b1b61']);
+});
+
+test('the dependency check writes unblocked after the other writers, and the template status comes before the conflict labels', () => {
+  const names = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').slice(1).map((step) => step.split('\n')[0]);
+  const at = (name) => names.indexOf(name);
+  assert.ok(at('Check dependencies') > Math.max(at('Label blocked PR'), at('Label conflicting PR')));
+  assert.ok(at('Check the PR template') >= 0 && at('Check the PR template') < at('Label conflicting PR'));
+  for (const name of ['Check dependencies', 'Check the PR template']) assert.match(actionStep(name), /!cancelled\(\)/, name);
+  assert.match(actionStep('Check dependencies'), /github.event_name == 'repository_dispatch' && github.event.action == 'dependencies-recheck'/);
 });

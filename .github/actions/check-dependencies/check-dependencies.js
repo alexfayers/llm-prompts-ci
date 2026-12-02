@@ -1,6 +1,6 @@
 const { BLOCKED_LABEL, ensureLabel, labelledByBot } = require('../pr-automation/label-pr.js');
 const { findPullRequest, isReleasePr } = require('../pr-automation/sync-project-status.js');
-const { setUnblocked } = require('../blocked/blocked.js');
+const { setUnblocked, UNBLOCKED_CONTEXT } = require('../blocked/blocked.js');
 const { dequeue } = require('../pr-automation/merge-group.js');
 const { DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock } = require('../pr-automation/label-conflicts.js');
 
@@ -126,6 +126,8 @@ async function check({ github, context, core, getOctokit, token, delay = (ms) =>
       await evaluate({ github, removeClient, context, core, delay }, pr);
     } catch (error) {
       failure ??= error;
+      await github.rest.repos.createCommitStatus({ ...context.repo, sha: pr.head.sha, context: UNBLOCKED_CONTEXT, state: 'failure', description: 'Could not check the dependencies' })
+        .catch((statusError) => core.warning(`Could not set ${UNBLOCKED_CONTEXT} on PR #${pr.number}: ${statusError.message}`));
     }
   }
   if (token && (context.payload.issue || STATE_CHANGES.includes(context.payload.action))) {
