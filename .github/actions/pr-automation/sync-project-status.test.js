@@ -32,10 +32,15 @@ test('blocked PRs keep their draft, review or approved status', () => {
   assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isDraft: true }, true), '47fc9ee4');
 });
 
+test('PR in the merge queue maps to In Queue', () => {
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isInMergeQueue: true }, true), '8fd4072b');
+});
+
 test('closed or merged PR maps to Done even with requested changes', () => {
   const reviewDecision = 'CHANGES_REQUESTED';
   assert.equal(resolveStatus({ ...openPr, state: 'CLOSED', reviewDecision }), '98236657');
   assert.equal(resolveStatus({ ...openPr, state: 'MERGED', reviewDecision }), '98236657');
+  assert.equal(resolveStatus({ ...openPr, state: 'MERGED', isInMergeQueue: true }), '98236657');
 });
 
 test('status resolution never references the Triage option', () => {
