@@ -16,16 +16,14 @@ concurrency:
 
 jobs:
   upgrade-smoke:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    permissions:
+    name: upgrade-smoke (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: &permissions
       contents: read
-    env:
+    env: &env
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.HEAD_SHA }}
@@ -187,3 +185,12 @@ jobs:
             echo '::error::cline-hooks logged errors'
             exit 1
           fi
+
+  upgrade-smoke-macos:
+    name: upgrade-smoke (macos-latest)
+    if: github.event_name == 'merge_group'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions: *permissions
+    env: *env
+    steps: *steps
