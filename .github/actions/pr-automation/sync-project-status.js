@@ -7,6 +7,7 @@ const STATUS_OPTION = {
   IN_PROGRESS: '47fc9ee4',
   REVIEW: '432b1b61',
   APPROVED: 'c6f50cd1',
+  IN_QUEUE: '8fd4072b',
   DONE: '98236657',
 };
 
@@ -39,6 +40,9 @@ function resolveStatus(pr, requirementsMet) {
   if (pr.state !== 'OPEN') {
     return STATUS_OPTION.DONE;
   }
+  if (pr.isInMergeQueue) {
+    return STATUS_OPTION.IN_QUEUE;
+  }
   if (pr.isDraft) {
     return STATUS_OPTION.IN_PROGRESS;
   }
@@ -47,7 +51,7 @@ function resolveStatus(pr, requirementsMet) {
 
 const PROJECT_ITEM_FIELDS = 'projectItems(first: 20) { nodes { id project { id } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } }';
 
-const PR_FIELDS = `id number state isDraft reviewDecision ${REVIEWS} headRefOid labels(first: 50) { nodes { name } }`;
+const PR_FIELDS = `id number state isDraft isInMergeQueue reviewDecision ${REVIEWS} headRefOid labels(first: 50) { nodes { name } }`;
 
 async function fetchPr(github, { owner, repo, number }, extraFields = '') {
   const { repository } = await github.graphql(

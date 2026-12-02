@@ -32,6 +32,12 @@ test('blocked PRs keep their draft, review or approved status', () => {
   assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isDraft: true }, true), '47fc9ee4');
 });
 
+test('PR in the merge queue maps to In Queue, and the workflow syncs on enqueue and dequeue', () => {
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isInMergeQueue: true }, true), '8fd4072b');
+  const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/project-automation.yml'), 'utf8');
+  assert.match(workflow, /pull_request_target:\n    types: \[[^\]]*\benqueued, dequeued\b/);
+});
+
 test('closed or merged PR maps to Done even with requested changes', () => {
   const reviewDecision = 'CHANGES_REQUESTED';
   assert.equal(resolveStatus({ ...openPr, state: 'CLOSED', reviewDecision }), '98236657');
