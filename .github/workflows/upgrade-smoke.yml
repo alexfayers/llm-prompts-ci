@@ -31,7 +31,7 @@ jobs:
           ref: ${{ env.HEAD_SHA }}
       - name: Read the shared files of the workflow repo
         run: |
-          for file in .github/repos.json .node-version .github/scripts/upgrade-smoke-hooks.sh; do
+          for file in .github/repos.json .node-version .github/scripts/upgrade-smoke-hooks.sh .github/scripts/upgrade-smoke-versions.sh; do
             curl -fsSL "https://raw.githubusercontent.com/$WORKFLOW_REPO/$WORKFLOW_SHA/$file" -o "$RUNNER_TEMP/${file##*/}"
           done
         env:
@@ -115,18 +115,10 @@ jobs:
 
       - name: Check the tools are at their latest releases
         env:
+          GH_TOKEN: ${{ github.token }}
           LATEST: ${{ toJSON(steps.latest.outputs) }}
-        run: |
-          python="$(uv tool dir)/llm-prompts/bin/python"
-          for tool in $(jq -r 'keys[]' <<< "$LATEST"); do
-            tag="$(jq -r --arg tool "$tool" '.[$tool]' <<< "$LATEST")"
-            version="$("$python" -c 'import sys; from importlib.metadata import version; print(version(sys.argv[1]))' "$tool")"
-            echo "$tool: installed $version, latest release $tag"
-            if [ "v$version" != "$tag" ]; then
-              echo "::error::$tool is installed at $version, not its latest release $tag"
-              exit 1
-            fi
-          done
+          OWNER: ${{ github.repository_owner }}
+        run: sh "$RUNNER_TEMP/upgrade-smoke-versions.sh" "$RUNNER_TEMP/repos.json" "$(uv tool dir)/llm-prompts/bin/python"
 
       - name: Check the memory server is registered
         run: |
