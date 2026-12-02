@@ -131,11 +131,16 @@ function wantsReview({ action, pull_request: pr }) {
 }
 
 async function requestReview({ github, context, core }) {
+  const { action, pull_request } = context.payload;
   if (!wantsReview(context.payload)) {
     return;
   }
   try {
-    await github.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', { ...context.repo, pull_number: context.payload.pull_request.number });
+    const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: pull_request.number });
+    if (!wantsReview({ action, pull_request: pr })) {
+      return;
+    }
+    await github.request('POST /repos/{owner}/{repo}/pulls/{pull_number}/copilot-code-review', { ...context.repo, pull_number: pr.number });
   } catch (error) {
     core.warning(`Failed to request a Copilot review: ${error.message}`);
   }
