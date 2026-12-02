@@ -15,7 +15,7 @@ function holdFixture({ autoMerge = true, reviews = [], inline = [], issueComment
     },
     rest: {
       pulls: {
-        listReviews: { items: reviews.map(([id, state]) => ({ id, state, user: { login: 'copilot-pull-request-reviewer[bot]' }, is_copilot_code_review: true })) },
+        listReviews: { items: reviews.map(([id, state, body]) => ({ id, state, body, user: { login: 'copilot-pull-request-reviewer[bot]' }, is_copilot_code_review: true })) },
         listReviewComments: { items: inline.map((login) => ({ user: { login } })) },
       },
       issues: {
@@ -38,6 +38,7 @@ const hold = (options, expected) => async () => {
 test('a Copilot review without approval or inline comments disables auto-merge and comments once', hold({ reviews: [[5, 'COMMENTED']] }, [['disable', 'PR_7'], ['comment', '<!-- copilot-review-hold:5 -->']]));
 test('an approving Copilot review keeps auto-merge', hold({ reviews: [[5, 'APPROVED']] }, []));
 test('a Copilot review with inline comments keeps auto-merge for the thread rule', hold({ reviews: [[5, 'COMMENTED']], inline: ['Copilot'] }, []));
+test('a COMMENTED Copilot review recommending approval keeps auto-merge', hold({ reviews: [[5, 'COMMENTED', '### \u{1F7E2} Approval recommended\n\nLooks good.']] }, []));
 test('a review already held is not held again', hold({ reviews: [[5, 'COMMENTED']], issueComments: ['<!-- copilot-review-hold:5 -->\nheld'] }, []));
 test('a PR without auto-merge is left alone', hold({ autoMerge: false, reviews: [[5, 'COMMENTED']] }, []));
 test('only the latest Copilot review counts', hold({ reviews: [[4, 'COMMENTED'], [5, 'APPROVED']] }, []));
