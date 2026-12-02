@@ -1,0 +1,30 @@
+name: Renovate config
+
+on:
+  pull_request:
+    paths:
+      - default.json
+      - renovate.json
+      - .github/workflows/renovate-config.yml
+  push:
+    branches:
+      - main
+    paths:
+      - default.json
+      - renovate.json
+      - .github/workflows/renovate-config.yml
+
+jobs:
+  renovate-config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=npm depName=renovate
+      RENOVATE_VERSION: 45.6.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: npx --yes --package "renovate@$RENOVATE_VERSION" -- renovate-config-validator --no-global default.json renovate.json

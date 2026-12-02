@@ -16,7 +16,6 @@
   { "from": "templates/paths/tests/test_path_migration.py", "to": "tests/test_path_migration.py", "replace": { "PATHS_PACKAGE": "{paths-package}" } },
   { "from": ".github/repos.json", "to": "{paths-dir}/repos.json" },
   { "from": "templates/paths/names.py", "to": "{paths-dir}/names.py", "replace": { "__ID__": "{id}" } },
-  { "from": ".github/workflows/repo-refs-check.yml", "replace": { "uses: ./.github/workflows/repo-refs.yml": "uses: {owner}/{ci}/.github/workflows/repo-refs.yml@main" } },
   {
     "from": ".github/workflows/project-automation.yml",
     "replace": { "uses: ./.github/workflows/pr-automation.yml": "uses: {owner}/{ci}/.github/workflows/pr-automation.yml@main" },

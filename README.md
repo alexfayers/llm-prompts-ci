@@ -57,7 +57,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Repo refs
 
-- `repo-refs-check.yml` fails a PR that refers to a repo in `.github/repos.json` by an old owner or name. The sync copies it to each caller and rewrites the refs when `.github/repos.json` changes.
+- The `repo-refs` action, and `repo-refs.yml` with `workflow_call`, fail a PR that refers to a repo in `.github/repos.json` by an old owner or name. The sync rewrites each caller's refs when `.github/repos.json` changes.
 
 ## Upgrade smoke
 

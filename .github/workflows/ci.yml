@@ -22,33 +22,16 @@ jobs:
         with:
           node-version-file: .node-version
       - run: node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/scripts/*/*.test.js
-
-  actionlint:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      ACTIONLINT_VERSION: 1.7.12
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
+      - uses: ./.github/actions/repo-refs
+        with:
+          repository: ${{ github.repository }}
+      - name: Run actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
           archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
           echo "$ACTIONLINT_SHA256  $archive" | sha256sum -c -
           tar xzf "$archive" actionlint
           ./actionlint
-
-  renovate-config:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      # renovate: datasource=npm depName=renovate
-      RENOVATE_VERSION: 45.6.0
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-      - run: npx --yes --package "renovate@$RENOVATE_VERSION" -- renovate-config-validator --no-global default.json renovate.json
