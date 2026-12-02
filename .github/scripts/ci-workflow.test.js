@@ -69,6 +69,12 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
   assert.match(smoke, /jq -r '\.repos\[\] \| "\\\(\.package\) \\\(\.repo\)"' "\$RUNNER_TEMP\/repos\.json"/);
 });
 
+test('upgrade-smoke.yml runs the Ubuntu steps on macOS only in the merge queue, under the same check names', () => {
+  const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
+  assert.match(smoke, /^ {2}upgrade-smoke:\n {4}name: upgrade-smoke \(ubuntu-latest\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 30\n {4}permissions: &permissions\n[\s\S]*\n {4}env: &env\n[\s\S]*\n {4}steps: &steps\n/m);
+  assert.match(smoke, /^ {2}upgrade-smoke-macos:\n {4}name: upgrade-smoke \(macos-latest\)\n {4}if: github\.event_name == 'merge_group'\n {4}runs-on: macos-latest\n {4}timeout-minutes: 30\n {4}permissions: \*permissions\n {4}env: \*env\n {4}steps: \*steps\n$/m);
+});
+
 test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
   assert.match(smoke, /prompts_repo="\$\(jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$registry"\)"\n\s+echo "PROMPTS_REPO=\$prompts_repo"/);
