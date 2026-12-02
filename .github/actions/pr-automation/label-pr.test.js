@@ -63,7 +63,7 @@ function blockedFixture({ reviewDecision = null, reviews = [], labels = [], even
     rest: {
       issues,
       pulls: { get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) },
-      repos: { createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) },
+      repos: { getCombinedStatusForRef: async () => ({ data: { statuses: [] } }), createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) },
     },
   };
   const statuses = [];
