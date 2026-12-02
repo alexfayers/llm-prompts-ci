@@ -80,10 +80,18 @@ test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {
   assert.match(smoke, /prompts_repo="\$\(jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$registry"\)"\n\s+echo "PROMPTS_REPO=\$prompts_repo"/);
 });
 
-test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own commit', () => {
-  const checks = read('.github', 'workflows', 'prompt-checks.yml');
-  assert.match(checks, ownCommitUrl);
-  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo'/);
+test('the prompt-check action reads the llm-prompts repo from its own repos.json', () => {
+  const action = read('.github', 'actions', 'prompt-check', 'action.yml');
+  assert.match(action, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$GITHUB_ACTION_PATH\/\.\.\/\.\.\/repos\.json"/);
+});
+
+test('the prompt-checks and repo-refs workflows run their action at their own commit', () => {
+  for (const [name, action] of [['prompt-checks.yml', 'prompt-check'], ['repo-refs.yml', 'repo-refs']]) {
+    const workflow = read('.github', 'workflows', name);
+    assert.match(workflow, /repository: \$\{\{ job\.workflow_repository \}\}\n\s+ref: \$\{\{ job\.workflow_sha \}\}\n\s+path: (\S+)\n/, name);
+    const dir = workflow.match(/ref: \$\{\{ job\.workflow_sha \}\}\n\s+path: (\S+)\n/)[1];
+    assert.ok(workflow.includes(`uses: ./${dir}/.github/actions/${action}\n`), name);
+  }
 });
 
 test('workflows take the ci repo from the workflow context', () => {

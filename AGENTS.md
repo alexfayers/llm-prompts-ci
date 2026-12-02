@@ -40,7 +40,12 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - `--check REGISTRY [--from OLD] DIR` reads refs after `github.com/`, `github.com:`, `githubusercontent.com/`, `github>`, `uses: `, `repository: `, `-R `, `--repo ` or `repos/`, and `owner/name#N`. It fails on a ref to a registry `ci`, `repo` or `package` name that is not a current pair, when the owner is the registry or `--from` owner, or the name is not a current `ci` or `repo` name. So `other/ci` passes. With `WORKFLOW_REPOSITORY` set, it also fails when the registry's `owner/ci` differs from it.
   - `--verify REGISTRY [--from OLD] DIR` calls `gh api` to check that each `uses:` ref to a registry repo resolves, and that each old pair redirects to its new name.
 - The sync runs `--fix` from the caller's copy of `repos.json` before it writes the new copy, so a registry change rewrites each caller's refs in its sync PR.
-- `repo-refs.yml` runs `--check` on the PR head with the registry at its own workflow commit. In a caller, it also runs `uv lock --check`. The `pr-template` check compares the `repos.json` copy. Both read the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. This repo calls it from `repo-refs-check.yml`, and the sync copies that caller.
+- The `repo-refs` action runs `--check` on a checkout with the registry at the action's own commit. In a caller, it also runs `uv lock --check`. `repo-refs.yml` runs it on the PR head at its own workflow commit. The `pr-template` check compares the `repos.json` copy. Both read the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. This repo calls it from `repo-refs-check.yml`, and the sync copies that caller.
+
+## Composite actions
+
+- `setup` installs uv, just and Node, then pnpm and the pnpm packages when `pnpm-lock.yaml` exists, then runs `uv sync --locked` when `uv.lock` exists.
+- `prompt-check` checks the prompts and saves the size report on a pull request. It reads `repos.json` from its own commit. `prompt-checks.yml` runs it at its own workflow commit.
 
 ## Blocked PRs
 

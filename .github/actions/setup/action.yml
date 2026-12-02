@@ -1,0 +1,21 @@
+name: Setup
+description: Install uv, just, Node and pnpm, then install the locked dependencies
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.0
+      with:
+        enable-cache: true
+    - uses: fayers-ai/ci/.github/actions/setup-just@main
+    - if: hashFiles('pnpm-lock.yaml') != ''
+      uses: pnpm/action-setup@v6
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .node-version
+        cache: ${{ hashFiles('pnpm-lock.yaml') != '' && 'pnpm' || '' }}
+    - if: hashFiles('pnpm-lock.yaml') != ''
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - if: hashFiles('uv.lock') != ''
+      shell: bash
+      run: uv sync --locked
