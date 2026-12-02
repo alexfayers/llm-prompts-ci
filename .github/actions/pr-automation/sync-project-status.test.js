@@ -95,6 +95,21 @@ test('the project status sync runs on PR comment events', () => {
   assert.match(action, /- name: Sync project status\n      if: \|[^]*?github.event_name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
 });
 
+const actionStep = (name) => fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').find((step) => step.startsWith(`${name}\n`)).split('\n      uses: ')[0];
+
+test('the project status sync runs on every PR event and the workflow runs the codeowner gate handles', () => {
+  const step = actionStep('Sync project status');
+  assert.match(step, /\n        github.event_name == 'pull_request_target' \|\|\n/);
+  assert.equal(step.match(/workflow_run.name\)/g).length, 1);
+  assert.ok(step.includes(actionStep('Codeowner review gate').match(/\(github.event_name == 'workflow_run' && contains\(fromJSON\('[^']*'\), github.event.workflow_run.name\)\)/)[0]));
+});
+
+test('blocked labelling runs on every open PR event and cannot skip the later steps', () => {
+  const step = actionStep('Label blocked PR');
+  assert.match(step, /\(github.event_name == 'pull_request_target' && github.event.action != 'closed'\) \|\|\n/);
+  assert.match(step, /\n      continue-on-error: true$/);
+});
+
 const trackedGithub = () => {
   const queries = [];
   const github = {

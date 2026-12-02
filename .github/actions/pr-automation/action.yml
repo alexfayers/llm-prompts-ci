@@ -109,8 +109,9 @@ runs:
 
     - name: Label blocked PR
       if: |
-        (github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "reopened", "converted_to_draft", "ready_for_review", "synchronize"]'), github.event.action)) ||
+        (github.event_name == 'pull_request_target' && github.event.action != 'closed') ||
         (github.event_name == 'workflow_run' && github.event.action == 'completed')
+      continue-on-error: true
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -194,11 +195,8 @@ runs:
         !github.event.repository.private &&
         (github.event_name == 'schedule' ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
-        (github.event_name == 'pull_request_target' &&
-          (contains(fromJSON('["opened", "reopened", "synchronize", "closed", "ready_for_review", "converted_to_draft"]'), github.event.action) ||
-          (contains(fromJSON('["labeled", "unlabeled"]'), github.event.action) && startsWith(github.event.label.name, 'min-reviews:')))) ||
-        steps.wait-copilot.outputs.reviewed == 'true' ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PR review'))
+        github.event_name == 'pull_request_target' ||
+        (github.event_name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name)))
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
