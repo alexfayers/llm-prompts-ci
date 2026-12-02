@@ -18,6 +18,7 @@ on:
       - templates/release-please-config.json
       - templates/paths/tool_paths.py
       - templates/paths/path_migration.py
+      - templates/paths/names.py
       - templates/paths/tests/test_path_migration.py
       - .github/workflows/project-automation.yml
       - templates/copilot-setup-steps.yml
@@ -58,13 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: releaser
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.RELEASER_CLIENT_ID }}
           fallback-private-key: ${{ secrets.RELEASER_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ matrix.repo }}
       - uses: actions/checkout@v7

@@ -1,22 +1,22 @@
-# llm-prompts-ci
+# ci
 
-Shared GitHub Actions for the llm-prompts, cline-hooks and mcp-memory repositories.
+Shared GitHub Actions for the fayers-ai prompts, hooks and memory repos.
 Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Secrets
 
-- Callers: `CI_BOT_CLIENT_ID`, `CI_BOT_PRIVATE_KEY`, `PROJECTS_TOKEN`.
+- Callers: `CI_BOT_CLIENT_ID`, `CI_BOT_PRIVATE_KEY`.
 - This repo: `RELEASER_CLIENT_ID`, `RELEASER_PRIVATE_KEY`.
 - Callers and this repo: `APP_CLIENT_ID`, `APP_PRIVATE_KEY` of the org app. Each app token uses them when both are set, in place of `CI_BOT_*` or `RELEASER_*`. Callers that name their secrets must pass them.
 
 ## Renovate
 
-- Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>alexfayers/llm-prompts-ci"]`. Add only the repo's own settings.
+- Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>fayers-ai/ci"]`. Add only the repo's own settings.
 
 ## Blocked PRs
 
 - Run `blocked.yml` as job `unblocked` in its own workflow, on `opened`, `synchronize`, `reopened`, `labeled` and `unlabeled` `pull_request_target` events, with `pull-requests: read` and `statuses: write`. Keep label events out of the main CI workflow, so a label change does not rerun the suite. `pull_request_target` gives fork PRs a token that can set the status. The workflow checks out no code.
-- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. Add `unblocked` as a required check from any source.
+- A PR is blocked while it has the `blocked` label or a `blocked:<reason>` label. Its `unblocked` commit status is pending while it is blocked, and success otherwise. On a merge group it is failure while the PR is blocked. Add `unblocked` as a required check from any source.
 - Automation adds one label per reason:
   - `blocked:dependencies`: a "Depends on" or "Blocked by" link is open.
   - `blocked:conflicts`: the PR has merge conflicts.
@@ -37,12 +37,18 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - `releases.yml` runs release-please for each repo in `.github/repos.json`, and turns on auto-merge for each release PR.
 - Release notes credit each line's PR author, except bots and the repo owner.
 
-## PR rebases
+## Scheduled recovery
 
-- One PR per base branch, marked `auto-rebase-active`, has its branch updated at a time.
 - `sync-shared-files.yml` opens PRs that update the shared files in each caller. Merge them to get disabled-auto-merge events and scheduled recovery.
-- Set the `up-to-date-paths` input to get an `up-to-date` status on each open PR. Add `up-to-date` as a required check.
-- The ci-bot token needs Contents write and Commit statuses write.
+
+## Merge queue
+
+- Add `merge_group` to the main CI workflow's events. The shared `project-automation.yml` already runs on it.
+- Set the required checks and the merge queue rule in a ruleset. Automation reads the required checks from rulesets only, so a group never gets a check that only classic branch protection requires.
+- Remove `up-to-date` from the required checks. Automation still sets it to success on a merge group while a ruleset requires it.
+- On a merge group, automation copies the PR head state of each required `pr-template-check`, `check-dependencies` and `codeowner-review` check to the group commit. A check with no state on the PR head is failure. It sets `up-to-date` to success when it is still required, and `unblocked` to failure when the PR has a blocked label.
+- The copied states are read once, when the group starts. A later change on the PR head does not update the group.
+- A PR that gets a blocked label while in the merge queue is removed from it, also when automation adds the label.
 
 ## PR template
 
@@ -55,5 +61,5 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Upgrade smoke
 
-- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to a `package` in `.github/repos.json`.
+- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu and macOS. Set input `repo` to an `id` or `package` in `.github/repos.json`.
 - The calling repo's justfile must have `upgrade-seed` and `upgrade-smoke` recipes. A recipe that needs `sudo` fails.

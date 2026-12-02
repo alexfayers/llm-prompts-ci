@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { sync } = require('./shared-files.js');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -13,8 +14,8 @@ test('sync writes every shared file to its place in the caller repo', () => {
   fs.mkdirSync(path.dirname(workflow), { recursive: true });
   fs.writeFileSync(workflow, 'jobs:\n  automate:\n    with:\n      own-input: kept\n');
 
-  sync(target, 'cline-hooks');
-  const { owner, ci } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
+  const { owner, ci, repos } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
+  sync(target, repos.find(({ package: pkg }) => pkg === 'cline-hooks').repo);
 
   const read = (file) => fs.readFileSync(path.join(target, file), 'utf8');
   assert.strictEqual(read('.github/pr-body.json'), fs.readFileSync(path.join(ROOT, '.github', 'pr-body.json'), 'utf8'));
@@ -25,4 +26,28 @@ test('sync writes every shared file to its place in the caller repo', () => {
   assert.match(read('.github/workflows/project-automation.yml'), /own-input: kept/);
   assert.strictEqual(read('src/cline_hooks/state/repos.json'), fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
   assert.ok(read('.github/workflows/repo-refs-check.yml').includes(`uses: ${owner}/${ci}/.github/workflows/repo-refs.yml@main`));
+});
+
+test("the synced names module gives each tool's repo, package and command, and the caller's own", (t) => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-files-'));
+  t.after(() => fs.rmSync(target, { recursive: true }));
+  sync(target, 'hooks');
+  const registryFile = path.join(target, 'src/cline_hooks/state/repos.json');
+  const registry = JSON.parse(fs.readFileSync(registryFile, 'utf8'));
+  registry.repos.forEach((tool) => { tool.repo = `${tool.id}-x`; });
+  fs.writeFileSync(registryFile, JSON.stringify(registry));
+
+  const names = JSON.parse(execFileSync('python3', ['-c', [
+    'import json, sys',
+    'sys.path.insert(0, "src")',
+    'from cline_hooks.state import names',
+    'print(json.dumps({key: getattr(names, key)._asdict() for key in ("PROMPTS", "HOOKS", "MEMORY", "OWN")}))',
+  ].join('\n')], { cwd: target, encoding: 'utf8' }));
+
+  assert.deepStrictEqual(names, {
+    PROMPTS: { repo: 'prompts-x', package: 'llm-prompts', command: 'llm-prompts' },
+    HOOKS: { repo: 'hooks-x', package: 'cline-hooks', command: 'cline-hook' },
+    MEMORY: { repo: 'memory-x', package: 'mcp-memory', command: 'mcp-memory' },
+    OWN: { repo: 'hooks-x', package: 'cline-hooks', command: 'cline-hook' },
+  });
 });

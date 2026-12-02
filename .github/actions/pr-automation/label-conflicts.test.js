@@ -12,7 +12,7 @@ async function run({ mergeable, labels = [], reviewDecision = null, reviews = []
     paginate: async (method) => ({ pulls: open, rules, checks: runs })[method] ?? [...labels.flatMap((name) => [labelEvent('someone', name), labelEvent(actor, name)]), labelEvent('someone', 'other')],
     rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
   };
-  const removeClient = { rest: { issues: { removeLabel: record('removeLabel') } } };
+  const removeClient = { graphql: async () => ({ repository: { pullRequest: { id: 'PR', isInMergeQueue: false } } }), rest: { issues: { removeLabel: record('removeLabel') } } };
   const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', payload };
   await labelConflicts({ github, removeClient, context, core: { warning() {} }, delay: async () => {} });
   return changes;
@@ -93,8 +93,8 @@ test('a closed PR loses every bot-managed state label it has', async () => {
   const changes = [];
   const github = { rest: { issues: { removeLabel: () => assert.fail('removal must use the token client') } } };
   const removeClient = { rest: { issues: { removeLabel: async (args) => changes.push([args.issue_number, args.name]) } } };
-  const names = ['blocked:checks', 'blocked:conflicts', 'blocked:changes-requested', 'pending:approval', 'auto-rebase-active', 'area:ci', 'breaking', 'review:owner', 'blocked'];
+  const names = ['blocked:checks', 'blocked:conflicts', 'blocked:changes-requested', 'pending:approval', 'area:ci', 'breaking', 'review:owner', 'blocked'];
   const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7, labels: names.map((name) => ({ name })) } } };
   await clearStateLabels({ github, removeClient, context, core: { warning() {} } });
-  assert.deepEqual(changes, names.slice(0, 5).map((name) => [7, name]));
+  assert.deepEqual(changes, names.slice(0, 4).map((name) => [7, name]));
 });

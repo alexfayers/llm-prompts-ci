@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { findPullRequest, isBlocked, isReleasePr, resolveStatus, setStatus, sync } = require('./sync-project-status.js');
+const { PROJECT_ID, findPullRequest, isBlocked, isReleasePr, resolveStatus, setStatus, sync } = require('./sync-project-status.js');
 
 const openPr = { state: 'OPEN', isDraft: false, reviewDecision: null };
 const reviewedAs = (...states) => ({ latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) } });
@@ -78,12 +78,23 @@ test('the codeowner review gate runs on pull_request_review events', () => {
   assert.match(action, /- name: Codeowner review gate\n      if: \|[^]*?github.event_name == 'pull_request_review' \|\|[^]*?continue-on-error/);
 });
 
+test('an empty automation token skips only its steps, then fails the job', () => {
+  const steps = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').slice(1);
+  const tokenSteps = steps.filter((step) => step.includes('github-token: ${{ inputs.automation-token }}'));
+  const fallbackSteps = steps.filter((step) => step.includes('AUTOMATION_TOKEN: ${{ inputs.automation-token }}'));
+  assert.equal(tokenSteps.length, 5);
+  assert.equal(fallbackSteps.length, 3);
+  for (const step of tokenSteps) assert.match(step.split('\n      uses: ')[0], /inputs.automation-token != ''/, step);
+  for (const step of fallbackSteps) assert.match(step, /removeClient: process.env.AUTOMATION_TOKEN \? getOctokit\(process.env.AUTOMATION_TOKEN\) : github/, step);
+  assert.ok(steps.findIndex((step) => step.startsWith('Codeowner review gate')) < steps.length - 1);
+  assert.match(steps.at(-1), /^Fail on an empty automation token\n      if: \$\{\{ !cancelled\(\) && inputs.automation-token == '' \}\}\n      shell: bash\n      run: \|\n        echo "::error::[^\n]*\n        exit 1\n$/);
+});
+
 test('the project status sync runs on PR comment events', () => {
   const action = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8');
   assert.match(action, /- name: Sync project status\n      if: \|[^]*?github.event_name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
 });
 
-const PROJECT_ID = 'PVT_kwHOAuJVkc4Bg4S7';
 const trackedGithub = () => {
   const queries = [];
   const github = {

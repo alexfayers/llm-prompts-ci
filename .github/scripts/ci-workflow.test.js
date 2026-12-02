@@ -69,15 +69,23 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
   assert.match(smoke, /jq -r '\.repos\[\] \| "\\\(\.package\) \\\(\.repo\)"' "\$RUNNER_TEMP\/repos\.json"/);
 });
 
+test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {
+  const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
+  assert.match(smoke, /prompts_repo="\$\(jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$registry"\)"\n\s+echo "PROMPTS_REPO=\$prompts_repo"/);
+});
+
 test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own commit', () => {
   const checks = read('.github', 'workflows', 'prompt-checks.yml');
   assert.match(checks, ownCommitUrl);
-  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.package == "llm-prompts"\) \| \.repo'/);
+  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo'/);
 });
 
 test('workflows take the ci repo from the workflow context', () => {
   const { ci } = JSON.parse(read('.github', 'repos.json'));
-  const ref = new RegExp(`(?<![\\w.$-])${ci}(?![\\w.-])`);
+  const ref = new RegExp(`(?<![\\w.$-])${ci}(?![\\w.(-])`);
+  assert.ok(!ref.test('ci(sync): keep names'));
+  assert.ok(ref.test(`fayers-ai/${ci}`));
+  assert.ok(ref.test(`repositories: ${ci}`));
   for (const name of fs.readdirSync(path.join(__dirname, '..', 'workflows'))) {
     const lines = read('.github', 'workflows', name).split('\n').filter((line) => !/^\s*(- )?uses: /.test(line));
     assert.deepEqual(lines.filter((line) => ref.test(line)), [], name);

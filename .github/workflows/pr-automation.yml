@@ -20,7 +20,7 @@ on:
           /src/*/prompts/pi/
           /src/*/prompts/**/rules/hooks*.md
       up-to-date-paths:
-        description: Newline-separated path prefixes. A PR that changes one of them gets the up-to-date status and merges only when current with its base. Empty turns the status off, unless the base branch rules require it. Then every PR gets it.
+        description: Deprecated and ignored. Callers may still pass it. It will be removed.
         required: false
         type: string
         default: ''
@@ -34,11 +34,12 @@ on:
       CI_BOT_PRIVATE_KEY:
         required: false
       PROJECTS_TOKEN:
-        required: true
+        description: Unused. Callers that still pass it keep working.
+        required: false
 
 jobs:
   automate:
-    if: github.event_name != 'repository_dispatch' && (github.event_name != 'issue_comment' || github.event.issue.pull_request)
+    if: github.event_name != 'merge_group' && github.event_name != 'repository_dispatch' && !startsWith(github.event.workflow_run.head_branch, 'gh-readonly-queue/') && (github.event_name != 'issue_comment' || github.event.issue.pull_request)
     runs-on: ubuntu-latest
     permissions:
       checks: read
@@ -48,49 +49,30 @@ jobs:
       statuses: write
     steps:
       - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+        uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/pr-automation@main
+      - uses: fayers-ai/ci/.github/actions/pr-automation@main
         with:
           automation-token: ${{ steps.ci-bot.outputs.token }}
-          projects-token: ${{ secrets.PROJECTS_TOKEN }}
           github-token: ${{ github.token }}
           project: ${{ inputs.project }}
           review-owners: ${{ inputs.review-owners }}
-      - name: Start the rebase queue outside the PR's checks
-        if: ${{ always() && github.event_name == 'pull_request_target' }}
-        env:
-          GH_TOKEN: ${{ steps.ci-bot.outputs.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/dispatches" -f event_type=rebase-queue
 
-  rebase-queue:
-    needs: automate
-    if: ${{ always() && !cancelled() && !contains(fromJSON('["pull_request_target", "pull_request_review", "issue_comment"]'), github.event_name) }}
+  merge-group:
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
-    concurrency:
-      group: auto-rebase-${{ github.repository }}
-      cancel-in-progress: false
     permissions:
       checks: read
       contents: read
-      issues: read
-      pull-requests: write
+      pull-requests: read
       statuses: write
     steps:
-      - id: ci-bot
-        uses: alexfayers/llm-prompts-ci/.github/actions/app-token@main
+      - uses: fayers-ai/ci/.github/actions/pr-automation@main
         with:
-          client-id: ${{ secrets.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.PROJECTS_TOKEN }}
-      - uses: alexfayers/llm-prompts-ci/.github/actions/rebase-queue@main
-        with:
-          automation-token: ${{ steps.ci-bot.outputs.token }}
-          up-to-date-paths: ${{ inputs.up-to-date-paths }}
+          automation-token: ${{ github.token }}
+          github-token: ${{ github.token }}
+          project: false

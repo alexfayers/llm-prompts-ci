@@ -5,7 +5,7 @@ const path = require('node:path');
 const { parseTemplateSections, findBodyIssues } = require('../../scripts/pr-body.js');
 const { check } = require('./check-pr-template.js');
 const { renderFiles } = require('../../scripts/shared-files.js');
-const { owner: OWNER, ci: CI } = require('../../repos.json');
+const { owner: OWNER, ci: CI, repos: REPOS } = require('../../repos.json');
 
 const TEMPLATE = `## Summary
 
@@ -228,7 +228,7 @@ test('check fails a human PR with a blank body', async () => {
 test('the workflow checks own PRs and caller PRs with the trusted job', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/pr-template.yml'), 'utf8');
   assert.match(workflow, /^on:\n  workflow_call:\n  pull_request_target:\n    types: \[opened, reopened, edited, ready_for_review, synchronize\]\n/m);
-  assert.match(workflow, /      - uses: actions\/checkout@v7\n      - uses: alexfayers\/llm-prompts-ci\/\.github\/actions\/pr-template@main\n/);
+  assert.ok(workflow.includes(`      - uses: actions/checkout@v7\n      - uses: ${OWNER}/${CI}/.github/actions/pr-template@main\n`));
 });
 
 test('check validates the live PR body, not the event payload body', async () => {
@@ -299,7 +299,7 @@ test('check fails a PR whose copy differs from the shared file rendered for its 
   const automation = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'project-automation.yml'), 'utf8');
   await runCheck({
     files: [],
-    repo: 'cline-hooks',
+    repo: REPOS.find(({ package: pkg }) => pkg === 'cline-hooks').repo,
     copies: {
       'release-please-config.json': fs.readFileSync(path.join(ROOT, 'templates', 'release-please-config.json'), 'utf8'),
       '.github/workflows/project-automation.yml': automation.replace('uses: ./', `uses: ${OWNER}/${CI}/`).replace('pr-automation.yml\n', 'pr-automation.yml@main\n    with:\n      own-input: kept\n'),
