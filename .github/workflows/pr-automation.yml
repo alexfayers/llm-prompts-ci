@@ -29,13 +29,6 @@ on:
         required: false
       APP_PRIVATE_KEY:
         required: false
-      CI_BOT_CLIENT_ID:
-        required: false
-      CI_BOT_PRIVATE_KEY:
-        required: false
-      PROJECTS_TOKEN:
-        description: Unused. Callers that still pass it keep working.
-        required: false
 
 jobs:
   automate:
@@ -54,16 +47,12 @@ jobs:
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
       - id: ci-bot-org
         if: (github.event_name == 'issues' || github.event_name == 'pull_request_target') && contains(fromJSON('["closed", "reopened"]'), github.event.action)
         uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
       - uses: fayers-ai/ci/.github/actions/pr-automation@main
         with:

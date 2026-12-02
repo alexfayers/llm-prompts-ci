@@ -7,12 +7,6 @@ inputs:
   private-key:
     description: Private key of the GitHub App.
     required: false
-  fallback-client-id:
-    description: Client ID of the GitHub App used when client-id or private-key is empty.
-    required: false
-  fallback-private-key:
-    description: Private key of the GitHub App used when client-id or private-key is empty.
-    required: false
   owner:
     description: Owner of the app installation. Set it, without repositories, to reach every repo the app is installed on.
     required: false
@@ -27,11 +21,11 @@ runs:
   using: composite
   steps:
     - id: mint
-      if: (inputs.client-id && inputs.private-key || inputs.fallback-private-key) && !github.event.repository.private
+      if: inputs.client-id && inputs.private-key && !github.event.repository.private
       continue-on-error: true
       uses: actions/create-github-app-token@v3
       with:
-        client-id: ${{ inputs.client-id && inputs.private-key && inputs.client-id || inputs.fallback-client-id }}
-        private-key: ${{ inputs.client-id && inputs.private-key && inputs.private-key || inputs.fallback-private-key }}
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
         repositories: ${{ inputs.repositories }}

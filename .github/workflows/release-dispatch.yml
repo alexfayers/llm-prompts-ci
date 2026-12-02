@@ -7,10 +7,6 @@ on:
         required: false
       APP_PRIVATE_KEY:
         required: false
-      CI_BOT_CLIENT_ID:
-        required: false
-      CI_BOT_PRIVATE_KEY:
-        required: false
 
 jobs:
   dispatch:
@@ -26,8 +22,6 @@ jobs:
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
-          fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.ci-repo.outputs.name }}
       - if: steps.ci-bot.outputs.token == ''

@@ -17,10 +17,6 @@ on:
         required: false
       APP_PRIVATE_KEY:
         required: false
-      RELEASER_CLIENT_ID:
-        required: false
-      RELEASER_PRIVATE_KEY:
-        required: false
 
 jobs:
   release:
@@ -36,8 +32,6 @@ jobs:
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          fallback-client-id: ${{ secrets.RELEASER_CLIENT_ID }}
-          fallback-private-key: ${{ secrets.RELEASER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ inputs.repo }}
       - if: steps.releaser.outputs.token == ''

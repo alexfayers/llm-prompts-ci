@@ -68,7 +68,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Releases
 
-- A daily run of `releases.yml` enables auto-merge on each release PR. It uses the org app, or the RELEASER app when the org app is not set.
+- A daily run of `releases.yml` enables auto-merge on each release PR. It uses the org app.
 - `release-please.yml` writes the release note credits.
 - `thanks.js` groups entries by scope under `#### scope` headings in the release PR body, the release body and the newest version of `CHANGELOG.md` on the release branch. It commits `CHANGELOG.md` only when the text changes. `release-please.yml` runs the auto-merge step after that commit. With `always-update`, each run rebuilds the release branch and commits the grouped `CHANGELOG.md` again, so each run pushes twice.
 - Each repo calls `release-dispatch.yml` on push to main, which triggers `releases.yml` for that repo.

@@ -1,7 +1,7 @@
 {
   "owner": "fayers-ai",
   "ci": "ci",
-  "apps": ["alexfayers-auto-cd", "fayers-ai-ci"],
+  "apps": ["fayers-ai-ci"],
   "repos": [
     { "id": "prompts", "repo": "prompts", "package": "llm-prompts", "command": "llm-prompts", "paths-dir": "src/llm_prompts" },
     { "id": "hooks", "repo": "hooks", "package": "cline-hooks", "command": "cline-hook", "paths-dir": "src/cline_hooks/state" },
