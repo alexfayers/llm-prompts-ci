@@ -95,7 +95,7 @@ const MARKER = '<!-- pr-yappy-check -->\n';
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 
-async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError }) {
+async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError, status }) {
   const calls = [];
   const rendered = new Map(renderFiles(repo).map(({ to, content }) => [to, content]));
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
@@ -104,6 +104,7 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
     rest: {
       pulls: { listFiles: () => {}, get: async () => ({ data: { body } }) },
       repos: {
+        createCommitStatus: async ({ sha, context: name, state }) => calls.push(['status', sha, name, state]),
         getContent: async ({ path: file, ref }) => {
           assert.equal(ref, 'head-sha');
           if (headError) throw Object.assign(new Error('Server Error'), { status: headError });
@@ -120,7 +121,7 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
     },
   };
   const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha' } };
-  await check({ github, context: { repo: { owner: 'o', repo }, payload: { pull_request } }, core });
+  await check({ github, context: { repo: { owner: 'o', repo }, payload: { pull_request } }, core, status });
   return calls;
 }
 
@@ -225,9 +226,30 @@ test('check fails a human PR with a blank body', async () => {
   }
 });
 
-test('the workflow checks own PRs and caller PRs with the trusted job', () => {
+test('check with status posts a pr-template-check status instead of failing the job', async () => {
+  const failures = [];
+  const core = { setFailed: (message) => failures.push(message) };
+  const status = (state) => ['status', 'head-sha', 'pr-template-check', state];
+  assert.deepEqual(await runCheck({ files: [], status: true, core }), [status('success')]);
+  assert.deepEqual(await runCheck({ files: [], body: 'Update dependency', user: { type: 'Bot' }, status: true, core }), [status('success')]);
+  assert.deepEqual((await runCheck({ files: [], body: '', status: true, core })).filter(([name]) => name === 'status'), [status('failure')]);
+  assert.deepEqual(failures, []);
+});
+
+test('check with status posts an error status when the check cannot run', async () => {
+  const calls = [];
+  const github = {
+    paginate: async () => [],
+    rest: { pulls: { get: async () => { throw new Error('boom'); } }, repos: { createCommitStatus: async ({ context: name, state }) => calls.push([name, state]) } },
+  };
+  const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: { number: 7, head: { sha: 'head-sha' } } } };
+  await assert.rejects(check({ github, context, core: {}, status: true }), /boom/);
+  assert.deepEqual(calls, [['pr-template-check', 'error']]);
+});
+
+test('the workflow checks caller PRs with the trusted job', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/pr-template.yml'), 'utf8');
-  assert.match(workflow, /^on:\n  workflow_call:\n  pull_request_target:\n    types: \[opened, reopened, edited, ready_for_review, synchronize\]\n/m);
+  assert.match(workflow, /^on:\n  workflow_call:\n\n/m);
   assert.ok(workflow.includes(`      - uses: actions/checkout@v7\n      - uses: ${OWNER}/${CI}/.github/actions/pr-template@main\n`));
 });
 

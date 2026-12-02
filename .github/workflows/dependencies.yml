@@ -1,13 +1,6 @@
 name: Dependencies
 
 on:
-  pull_request_target:
-    types: [opened, edited, synchronize, closed, reopened]
-  issues:
-    types: [closed, reopened]
-  workflow_dispatch:
-  repository_dispatch:
-    types: [dependencies-recheck]
   workflow_call:
     secrets:
       APP_CLIENT_ID:

@@ -1,6 +1,6 @@
 const { BLOCKED_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL, removeLabel, labelledByBot, blockedLabel, syncLabel } = require('./label-pr.js');
 const { REVIEWS, writerReviews, changesRequested } = require('./sync-project-status.js');
-const { syncUnblocked } = require('../blocked/blocked.js');
+const { syncUnblocked, UNBLOCKED_CONTEXT } = require('../blocked/blocked.js');
 
 const CONFLICTS_LABEL = blockedLabel('conflicts', 'Merge conflicts with the base branch');
 const CHECKS_LABEL = blockedLabel('checks', 'A required check failed');
@@ -8,6 +8,7 @@ const DEPENDENCIES_LABEL = blockedLabel('dependencies', 'Open dependencies');
 const MERGEABLE_ATTEMPTS = 5;
 const MERGEABLE_DELAY_MS = 3000;
 const FAILED_CONCLUSIONS = ['failure', 'timed_out'];
+const FAILED_STATES = ['failure', 'error'];
 
 const GET_PR = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) { pullRequest(number: $number) { reviewDecision ${REVIEWS} mergeable labels(first: 50) { nodes { name } } } }
@@ -33,7 +34,11 @@ async function requiredCheckFailed(github, repo, { head, base }) {
       newest.set(run.name, run);
     }
   }
-  return [...newest.values()].some(({ conclusion }) => FAILED_CONCLUSIONS.includes(conclusion));
+  if ([...newest.values()].some(({ conclusion }) => FAILED_CONCLUSIONS.includes(conclusion))) {
+    return true;
+  }
+  const statuses = required.length ? (await github.rest.repos.getCombinedStatusForRef({ ...repo, ref: head.sha })).data.statuses : [];
+  return statuses.some(({ context, state }) => context !== UNBLOCKED_CONTEXT && required.includes(context) && FAILED_STATES.includes(state));
 }
 
 function clearsBlock(pr, failed) {

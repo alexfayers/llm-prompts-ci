@@ -1,9 +1,13 @@
 name: PR automation
-description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, copy the PR-only checks and blocked labels to merge groups, remove a PR from the merge queue when it gets a blocked label, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested and pending:approval labels when a PR closes.
+description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, post the pr-template-check status, label PRs with open dependencies as blocked:dependencies, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, copy the PR-only checks and blocked labels to merge groups, remove a PR from the merge queue when it gets a blocked label, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested and pending:approval labels when a PR closes.
 inputs:
   automation-token:
     description: Token for enabling auto-merge, requesting Copilot reviews, removing blocked labels, removing PRs from the merge queue and the Project GraphQL status sync. Unlike github.token, it makes these changes start new workflow runs.
     required: true
+  dependencies-token:
+    description: Org-wide token that searches the other repos and dispatches dependencies-recheck to them when a PR or issue closes or reopens. The dependency check uses automation-token when it is empty.
+    required: false
+    default: ''
   github-token:
     description: Token used for labeling the PR and reading repo contents.
     required: true
@@ -107,6 +111,19 @@ runs:
           const { label } = require(`${process.env.ACTION_PATH}/label-pr.js`)
           await label({ github, context, core })
 
+    - name: Check the PR template
+      if: ${{ !cancelled() && github.event_name == 'pull_request_target' && github.event.action != 'closed' }}
+      continue-on-error: true
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { check } = require(`${process.env.ACTION_PATH}/../pr-template/check-pr-template.js`)
+          await check({ github, context, core, status: true })
+
     - name: Label blocked PR
       if: |
         (github.event_name == 'pull_request_target' && github.event.action != 'closed') ||
@@ -151,7 +168,7 @@ runs:
       if: |
         github.event_name == 'push' ||
         (github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "reopened", "synchronize", "edited"]'), github.event.action)) ||
-        (github.event_name == 'workflow_run' && contains(fromJSON('["CI", "PR template"]'), github.event.workflow_run.name))
+        (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'CI')
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -175,6 +192,26 @@ runs:
         script: |
           const { clearStateLabels } = require(`${process.env.ACTION_PATH}/label-conflicts.js`)
           await clearStateLabels({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
+
+    - name: Check dependencies
+      if: |
+        !cancelled() &&
+        (github.event_name == 'push' ||
+        github.event_name == 'pull_request_target' ||
+        github.event_name == 'issues' ||
+        (github.event_name == 'repository_dispatch' && github.event.action == 'dependencies-recheck') ||
+        (github.event_name == 'workflow_run' && github.event.action == 'completed'))
+      continue-on-error: true
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        AUTOMATION_TOKEN: ${{ inputs.dependencies-token || inputs.automation-token }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { check } = require(`${process.env.ACTION_PATH}/../check-dependencies/check-dependencies.js`)
+          await check({ github, context, core, getOctokit, token: process.env.AUTOMATION_TOKEN })
 
     - name: Hold auto-merge on a Copilot review without approval
       if: inputs.automation-token != '' && (steps.wait-copilot.outputs.reviewed == 'true' || (github.event_name == 'workflow_run' && contains(fromJSON('["PR review", "Copilot"]'), github.event.workflow_run.name)))

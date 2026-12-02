@@ -25,7 +25,6 @@ test('sync writes every shared file to its place in the caller repo', () => {
   assert.ok(read('.github/workflows/project-automation.yml').includes(`uses: ${owner}/${ci}/.github/workflows/pr-automation.yml@main`));
   assert.match(read('.github/workflows/project-automation.yml'), /own-input: kept/);
   assert.strictEqual(read('src/cline_hooks/state/repos.json'), fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
-  assert.ok(read('.github/workflows/repo-refs-check.yml').includes(`uses: ${owner}/${ci}/.github/workflows/repo-refs.yml@main`));
 });
 
 test("the synced names module gives each tool's repo, package and command, and the caller's own", (t) => {

@@ -69,10 +69,19 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
   assert.match(smoke, /jq -r '\.repos\[\] \| "\\\(\.package\) \\\(\.repo\)"' "\$RUNNER_TEMP\/repos\.json"/);
 });
 
-test('upgrade-smoke.yml runs the Ubuntu steps on macOS only in the merge queue, under the same check names', () => {
+test('upgrade-smoke.yml runs the Ubuntu steps on macOS only in the merge queue run of the release PR, under the same check names', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
   assert.match(smoke, /^ {2}upgrade-smoke:\n {4}name: upgrade-smoke \(ubuntu-latest\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 30\n {4}permissions: &permissions\n[\s\S]*\n {4}env: &env\n[\s\S]*\n {4}steps: &steps\n/m);
-  assert.match(smoke, /^ {2}upgrade-smoke-macos:\n {4}name: upgrade-smoke \(macos-latest\)\n {4}if: github\.event_name == 'merge_group'\n {4}runs-on: macos-latest\n {4}timeout-minutes: 30\n {4}permissions: \*permissions\n {4}env: \*env\n {4}steps: \*steps\n$/m);
+  assert.match(smoke, /^ {2}release-check:\n {4}if: github\.event_name == 'merge_group'\n/m);
+  assert.ok(smoke.includes(`git log --format=%s "$BASE_SHA..$HEAD_SHA" | grep -q '^chore(main): release'`));
+  assert.match(smoke, /^ {2}upgrade-smoke-macos:\n {4}name: upgrade-smoke \(macos-latest\)\n {4}needs: release-check\n {4}if: needs\.release-check\.outputs\.release == 'true'\n {4}runs-on: macos-latest\n {4}timeout-minutes: 30\n {4}permissions: \*permissions\n {4}env: \*env\n {4}steps: \*steps\n$/m);
+});
+
+test('upgrade-smoke.yml runs the macos-test recipes only on macOS, before the smoke steps', () => {
+  const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
+  const run = smoke.indexOf("      - name: Run the macOS tests\n        if: runner.os == 'macOS' && inputs.macos-test != ''\n");
+  assert.ok(smoke.includes("      - if: runner.os == 'macOS' && inputs.macos-test != ''\n        uses: fayers-ai/ci/.github/actions/setup@main\n"));
+  assert.ok(run > 0 && run < smoke.indexOf('      - name: Use a temporary home'));
 });
 
 test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {
@@ -80,10 +89,18 @@ test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {
   assert.match(smoke, /prompts_repo="\$\(jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$registry"\)"\n\s+echo "PROMPTS_REPO=\$prompts_repo"/);
 });
 
-test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own commit', () => {
-  const checks = read('.github', 'workflows', 'prompt-checks.yml');
-  assert.match(checks, ownCommitUrl);
-  assert.match(checks, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo'/);
+test('the prompt-check action reads the llm-prompts repo from its own repos.json', () => {
+  const action = read('.github', 'actions', 'prompt-check', 'action.yml');
+  assert.match(action, /jq -er '\.repos\[\] \| select\(\.id == "prompts"\) \| \.repo' "\$GITHUB_ACTION_PATH\/\.\.\/\.\.\/repos\.json"/);
+});
+
+test('the prompt-checks and repo-refs workflows run their action at their own commit', () => {
+  for (const [name, action] of [['prompt-checks.yml', 'prompt-check'], ['repo-refs.yml', 'repo-refs']]) {
+    const workflow = read('.github', 'workflows', name);
+    assert.match(workflow, /repository: \$\{\{ job\.workflow_repository \}\}\n\s+ref: \$\{\{ job\.workflow_sha \}\}\n\s+path: (\S+)\n/, name);
+    const dir = workflow.match(/ref: \$\{\{ job\.workflow_sha \}\}\n\s+path: (\S+)\n/)[1];
+    assert.ok(workflow.includes(`uses: ./${dir}/.github/actions/${action}\n`), name);
+  }
 });
 
 test('workflows take the ci repo from the workflow context', () => {

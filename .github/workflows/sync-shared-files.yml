@@ -27,7 +27,6 @@ on:
       - .github/scripts/shared-files.js
       - .github/scripts/keep-with-inputs.js
       - .github/scripts/repo-refs.js
-      - .github/workflows/repo-refs-check.yml
       - .github/workflows/sync-shared-files.yml
       - .github/repos.json
   workflow_dispatch:

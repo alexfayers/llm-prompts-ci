@@ -7,6 +7,10 @@ on:
         description: Tool under test, an id or package in this workflow repo's .github/repos.json.
         required: true
         type: string
+      macos-test:
+        description: Just recipes to run on macOS before the smoke steps, such as `test test-ts`.
+        default: ''
+        type: string
 
 permissions: {}
 
@@ -47,8 +51,20 @@ jobs:
           prompts_repo="$(jq -er '.repos[] | select(.id == "prompts") | .repo' "$registry")"
           echo "PROMPTS_REPO=$prompts_repo" >> "$GITHUB_ENV"
 
-      - uses: astral-sh/setup-uv@v10.4.0
-      - uses: fayers-ai/ci/.github/actions/setup-just@main
+      - if: runner.os == 'macOS' && inputs.macos-test != ''
+        uses: fayers-ai/ci/.github/actions/setup@main
+      - name: Run the macOS tests
+        if: runner.os == 'macOS' && inputs.macos-test != ''
+        env:
+          RECIPES: ${{ inputs.macos-test }}
+        run: |
+          read -ra recipes <<< "$RECIPES"
+          just "${recipes[@]}"
+
+      - if: runner.os != 'macOS' || inputs.macos-test == ''
+        uses: astral-sh/setup-uv@v10.4.0
+      - if: runner.os != 'macOS' || inputs.macos-test == ''
+        uses: fayers-ai/ci/.github/actions/setup-just@main
       - uses: actions/setup-node@v7
         with:
           node-version-file: ${{ runner.temp }}/.node-version
@@ -186,9 +202,33 @@ jobs:
             exit 1
           fi
 
+  release-check:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.release.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: release
+        name: Find a release commit in the merge group
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          if git log --format=%s "$BASE_SHA..$HEAD_SHA" | grep -q '^chore(main): release'; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   upgrade-smoke-macos:
     name: upgrade-smoke (macos-latest)
-    if: github.event_name == 'merge_group'
+    needs: release-check
+    if: needs.release-check.outputs.release == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     permissions: *permissions
