@@ -4,10 +4,11 @@ const { RELEASE_BRANCH_PREFIX } = require('../../scripts/constants.js');
 const PROJECT_ID = 'PVT_kwDOFaWrSc4Bt8Y6';
 const STATUS_FIELD_ID = 'PVTSSF_lADOFaWrSc4Bt8Y6zhsDQ8w';
 const STATUS_OPTION = {
-  IN_PROGRESS: '47fc9ee4',
-  REVIEW: '432b1b61',
-  APPROVED: 'c6f50cd1',
-  DONE: '98236657',
+  IN_PROGRESS: 'In Progress',
+  REVIEW: 'In review',
+  APPROVED: 'Approved',
+  IN_QUEUE: 'In Queue',
+  DONE: 'Done',
 };
 
 const REVIEWS = 'latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository } }';
@@ -42,12 +43,15 @@ function resolveStatus(pr, requirementsMet) {
   if (pr.isDraft) {
     return STATUS_OPTION.IN_PROGRESS;
   }
+  if (pr.mergeQueueEntry) {
+    return STATUS_OPTION.IN_QUEUE;
+  }
   return isApproved(pr, requirementsMet) ? STATUS_OPTION.APPROVED : STATUS_OPTION.REVIEW;
 }
 
-const PROJECT_ITEM_FIELDS = 'projectItems(first: 20) { nodes { id project { id } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } }';
+const PROJECT_ITEM_FIELDS = 'projectItems(first: 20) { nodes { id project { id } fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } }';
 
-const PR_FIELDS = `id number state isDraft reviewDecision ${REVIEWS} headRefOid labels(first: 50) { nodes { name } }`;
+const PR_FIELDS = `id number state isDraft reviewDecision mergeQueueEntry { id } ${REVIEWS} headRefOid labels(first: 50) { nodes { name } }`;
 
 async function fetchPr(github, { owner, repo, number }, extraFields = '') {
   const { repository } = await github.graphql(
@@ -73,11 +77,29 @@ async function addToProject(github, contentId) {
   return addProjectV2ItemById.item.id;
 }
 
-async function setStatus(github, pr, optionId) {
+const statusOptions = new WeakMap();
+
+async function statusOptionId(github, name) {
+  if (!statusOptions.has(github)) {
+    statusOptions.set(github, github.graphql(
+      `query($fieldId: ID!) { node(id: $fieldId) { ... on ProjectV2SingleSelectField { options { id name } } } }`,
+      { fieldId: STATUS_FIELD_ID }
+    ));
+  }
+  const { node } = await statusOptions.get(github);
+  const option = node.options.find((candidate) => candidate.name === name);
+  if (!option) {
+    throw new Error(`The project Status field has no "${name}" option`);
+  }
+  return option.id;
+}
+
+async function setStatus(github, pr, status) {
   const item = pr.projectItems?.nodes?.find(({ project }) => project.id === PROJECT_ID);
-  if (item?.fieldValueByName?.optionId === optionId) {
+  if (item?.fieldValueByName?.name === status) {
     return;
   }
+  const optionId = await statusOptionId(github, status);
   const itemId = item?.id ?? await addToProject(github, pr.id);
 
   await github.graphql(

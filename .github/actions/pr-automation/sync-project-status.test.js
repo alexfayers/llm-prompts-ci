@@ -8,34 +8,41 @@ const openPr = { state: 'OPEN', isDraft: false, reviewDecision: null };
 const reviewedAs = (...states) => ({ latestOpinionatedReviews: { nodes: states.map((state) => ({ state })) } });
 
 test('open draft PR maps to In Progress and open ready PR to Review', () => {
-  assert.equal(resolveStatus({ ...openPr, isDraft: true }), '47fc9ee4');
-  assert.equal(resolveStatus(openPr), '432b1b61');
+  assert.equal(resolveStatus({ ...openPr, isDraft: true }), 'In Progress');
+  assert.equal(resolveStatus(openPr), 'In review');
 });
 
 test('approved PR maps to Approved unless changes are also requested', () => {
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, true), 'c6f50cd1');
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED', 'CHANGES_REQUESTED') }, true), '432b1b61');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, true), 'Approved');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED', 'CHANGES_REQUESTED') }, true), 'In review');
 });
 
 test('PR maps to Approved once codeowner-review passes, with or without an approving review', () => {
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, false), '432b1b61');
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, true), 'c6f50cd1');
-  assert.equal(resolveStatus(openPr, true), 'c6f50cd1');
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('CHANGES_REQUESTED') }, true), '432b1b61');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, false), 'In review');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED') }, true), 'Approved');
+  assert.equal(resolveStatus(openPr, true), 'Approved');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('CHANGES_REQUESTED') }, true), 'In review');
 });
 
 test('blocked PRs keep their draft, review or approved status', () => {
   for (const blocker of [{ reviewDecision: 'CHANGES_REQUESTED' }]) {
-    assert.equal(resolveStatus({ ...openPr, ...blocker }), '432b1b61');
-    assert.equal(resolveStatus({ ...openPr, ...blocker, isDraft: true }), '47fc9ee4');
+    assert.equal(resolveStatus({ ...openPr, ...blocker }), 'In review');
+    assert.equal(resolveStatus({ ...openPr, ...blocker, isDraft: true }), 'In Progress');
   }
-  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isDraft: true }, true), '47fc9ee4');
+  assert.equal(resolveStatus({ ...openPr, ...reviewedAs('APPROVED'), isDraft: true }, true), 'In Progress');
+});
+
+test('an open ready PR in the merge queue maps to In Queue', () => {
+  const queued = { ...openPr, mergeQueueEntry: { id: 'MQE_1' } };
+  assert.equal(resolveStatus(queued, true), 'In Queue');
+  assert.equal(resolveStatus({ ...queued, isDraft: true }, true), 'In Progress');
+  assert.equal(resolveStatus({ ...queued, state: 'MERGED' }, true), 'Done');
 });
 
 test('closed or merged PR maps to Done even with requested changes', () => {
   const reviewDecision = 'CHANGES_REQUESTED';
-  assert.equal(resolveStatus({ ...openPr, state: 'CLOSED', reviewDecision }), '98236657');
-  assert.equal(resolveStatus({ ...openPr, state: 'MERGED', reviewDecision }), '98236657');
+  assert.equal(resolveStatus({ ...openPr, state: 'CLOSED', reviewDecision }), 'Done');
+  assert.equal(resolveStatus({ ...openPr, state: 'MERGED', reviewDecision }), 'Done');
 });
 
 test('status resolution never references the Triage option', () => {
@@ -110,37 +117,48 @@ test('blocked labelling runs on every open PR event and cannot skip the later st
   assert.match(step, /\n      continue-on-error: true$/);
 });
 
+const options = { node: { options: [{ id: 'opt-progress', name: 'In Progress' }, { id: 'opt-review', name: 'In review' }] } };
 const trackedGithub = () => {
   const queries = [];
+  const updates = [];
   const github = {
-    graphql: async (query) => {
+    graphql: async (query, variables) => {
       queries.push(query);
-      return { addProjectV2ItemById: { item: { id: 'new-item' } } };
+      if (/updateProjectV2ItemFieldValue/.test(query)) updates.push(variables.optionId);
+      return /ProjectV2SingleSelectField/.test(query) ? options : { addProjectV2ItemById: { item: { id: 'new-item' } } };
     },
   };
-  return { github, queries };
+  return { github, queries, updates };
 };
-const inProject = (optionId) => ({ id: 'PR_1', projectItems: { nodes: [{ id: 'item', project: { id: 'other' } }, { id: 'item', project: { id: PROJECT_ID }, fieldValueByName: { optionId } }] } });
+const inProject = (name) => ({ id: 'PR_1', projectItems: { nodes: [{ id: 'item', project: { id: 'other' } }, { id: 'item', project: { id: PROJECT_ID }, fieldValueByName: { name } }] } });
 
 test('status already set on the project item makes no GraphQL call', async () => {
   const { github, queries } = trackedGithub();
-  await setStatus(github, inProject('432b1b61'), '432b1b61');
+  await setStatus(github, inProject('In review'), 'In review');
   assert.equal(queries.length, 0);
 });
 
-test('a different status on an existing project item is updated without adding it again', async () => {
-  const { github, queries } = trackedGithub();
-  await setStatus(github, inProject('47fc9ee4'), '432b1b61');
-  assert.equal(queries.length, 1);
-  assert.match(queries[0], /updateProjectV2ItemFieldValue/);
+test('a different status on an existing project item is updated by its option ID without adding it again', async () => {
+  const { github, queries, updates } = trackedGithub();
+  await setStatus(github, inProject('In Progress'), 'In review');
+  await setStatus(github, inProject('In review'), 'In Progress');
+  assert.equal(queries.filter((query) => /ProjectV2SingleSelectField/.test(query)).length, 1);
+  assert.equal(queries.some((query) => /addProjectV2ItemById/.test(query)), false);
+  assert.deepEqual(updates, ['opt-review', 'opt-progress']);
 });
 
 test('a PR missing from the project is added then given its status', async () => {
   const { github, queries } = trackedGithub();
-  await setStatus(github, { id: 'PR_1', projectItems: { nodes: [{ id: 'x', project: { id: 'other' } }] } }, '432b1b61');
-  assert.equal(queries.length, 2);
-  assert.match(queries[0], /addProjectV2ItemById/);
-  assert.match(queries[1], /updateProjectV2ItemFieldValue/);
+  await setStatus(github, { id: 'PR_1', projectItems: { nodes: [{ id: 'x', project: { id: 'other' } }] } }, 'In review');
+  assert.equal(queries.length, 3);
+  assert.match(queries[1], /addProjectV2ItemById/);
+  assert.match(queries[2], /updateProjectV2ItemFieldValue/);
+});
+
+test('a status with no project option fails before changing the project', async () => {
+  const { github, queries } = trackedGithub();
+  await assert.rejects(setStatus(github, inProject('In review'), 'In Queue'), /no "In Queue" option/);
+  assert.equal(queries.length, 1);
 });
 
 test('release-please PRs are recognised by their branch', () => {
@@ -150,11 +168,11 @@ test('release-please PRs are recognised by their branch', () => {
 });
 
 test('a scheduled run sets each open PR status from its state and skips release PRs and correct ones', async () => {
-  const item = (optionId) => ({ projectItems: { nodes: [{ id: 'item', project: { id: PROJECT_ID }, fieldValueByName: { optionId } }] } });
+  const item = (name) => ({ projectItems: { nodes: [{ id: 'item', project: { id: PROJECT_ID }, fieldValueByName: { name } }] } });
   const nodes = [
-    { id: 'P1', ...openPr, headRefName: 'fix', headRefOid: 's1', ...item('47fc9ee4') },
-    { id: 'P2', ...openPr, headRefName: 'ok', headRefOid: 's2', ...item('432b1b61') },
-    { id: 'P3', ...openPr, headRefName: 'release-please--branches--main', headRefOid: 's3', ...item('47fc9ee4') },
+    { id: 'P1', ...openPr, headRefName: 'fix', headRefOid: 's1', ...item('In Progress') },
+    { id: 'P2', ...openPr, headRefName: 'ok', headRefOid: 's2', ...item('In review') },
+    { id: 'P3', ...openPr, headRefName: 'release-please--branches--main', headRefOid: 's3', ...item('In Progress') },
   ];
   const updates = [];
   const github = {
@@ -163,12 +181,13 @@ test('a scheduled run sets each open PR status from its state and skips release 
         updates.push(variables.optionId);
         return {};
       }
+      if (/ProjectV2SingleSelectField/.test(query)) return options;
       return { repository: { pullRequests: { nodes, pageInfo: { hasNextPage: false } } } };
     },
     rest: { repos: { getCombinedStatusForRef: async () => ({ data: { statuses: [] } }) } },
   };
   await sync({ github, context: { eventName: 'schedule', repo: { owner: 'o', repo: 'r' }, payload: {} }, core: { info() {} } });
-  assert.deepEqual(updates, ['432b1b61']);
+  assert.deepEqual(updates, ['opt-review']);
 });
 
 test('the dependency check writes unblocked after the other writers, and the template status comes before the conflict labels', () => {
