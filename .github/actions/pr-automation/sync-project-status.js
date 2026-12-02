@@ -159,8 +159,12 @@ async function syncOpenPrs({ github, context, core }) {
 }
 
 async function syncIssue({ github, context: { payload }, core }) {
-  const { action, changes } = payload;
+  const { action, changes, issue } = payload;
   if (action === 'closed') {
+    return;
+  }
+  if (issue.user?.type === 'Bot' || issue.title === 'Dependency Dashboard') {
+    core.info('Bot issue: skipping.');
     return;
   }
   if (action === 'transferred' && changes.new_repository.private) {

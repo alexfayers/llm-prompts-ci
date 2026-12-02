@@ -165,6 +165,12 @@ test('a closed issue is not added to the project', async () => {
   assert.equal((await syncIssueEvent({ action: 'closed', issue: { node_id: 'I_1' } })).queries.length, 0);
 });
 
+test('a bot or Dependency Dashboard issue is not added to the project', async () => {
+  for (const issue of [{ user: { type: 'Bot' } }, { user: { type: 'User' }, title: 'Dependency Dashboard' }]) {
+    assert.equal((await syncIssueEvent({ action: 'opened', issue: { node_id: 'I_1', ...issue } })).queries.length, 0);
+  }
+});
+
 test('a transferred issue adds the issue in the destination repo unless it is private', async () => {
   const changes = (isPrivate) => ({ new_issue: { node_id: 'I_2' }, new_repository: { private: isPrivate } });
   const { variables } = await syncIssueEvent({ action: 'transferred', issue: { node_id: 'I_1' }, changes: changes(false) });
