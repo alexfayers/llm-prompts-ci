@@ -4,6 +4,7 @@ const { COPILOT_REVIEWER } = require('../../scripts/constants.js');
 const COPILOT_LOGINS = ['copilot', COPILOT_REVIEWER];
 const AGENT_TIER_LABEL = 'review:agent';
 
+const APPROVAL_RECOMMENDED = /^### .*Approval recommended/m;
 const HOLD_MARKER = 'copilot-review-hold';
 const REQUEST_WINDOW_MS = 60000;
 const REQUEST_DELAY_MS = 10000;
@@ -68,7 +69,7 @@ async function holdAutoMerge({ github, context, core }) {
   }
   const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
   const review = reviews.filter(isCopilotReview).at(-1);
-  if (!review || review.state === 'APPROVED') {
+  if (!review || review.state === 'APPROVED' || APPROVAL_RECOMMENDED.test(review.body)) {
     return;
   }
   const comments = await github.paginate(github.rest.pulls.listReviewComments, { ...context.repo, pull_number: pr.number, per_page: 100 });
