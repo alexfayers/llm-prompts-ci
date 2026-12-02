@@ -11,7 +11,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 ## Shared files
 
 - `.github/shared-files.json` lists every file that `sync-shared-files.yml` copies to fayers-ai/prompts, fayers-ai/hooks and fayers-ai/memory, with its place in the caller and its text replacements. `.github/scripts/shared-files.js` writes them.
-  - The `pr-template` action checks that each caller copy matches. `review-instructions-parity.yml` and `paths-parity.yml` also check the review rules and the tool path files.
+  - The `pr-template` action checks that each caller copy the PR changes matches. `review-instructions-parity.yml` and `paths-parity.yml` also check the review rules and the tool path files.
   - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package. `names.py` gives each tool's `repo`, `package` and `command` from the synced `repos.json`, and `OWN` for the caller.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
@@ -40,7 +40,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - `--check REGISTRY [--from OLD] DIR` reads refs after `github.com/`, `github.com:`, `githubusercontent.com/`, `github>`, `uses: `, `repository: `, `-R `, `--repo ` or `repos/`, and `owner/name#N`. It fails on a ref to a registry `ci`, `repo` or `package` name that is not a current pair, when the owner is the registry or `--from` owner, or the name is not a current `ci` or `repo` name. So `other/ci` passes. With `WORKFLOW_REPOSITORY` set, it also fails when the registry's `owner/ci` differs from it.
   - `--verify REGISTRY [--from OLD] DIR` calls `gh api` to check that each `uses:` ref to a registry repo resolves, and that each old pair redirects to its new name.
 - The sync runs `--fix` from the caller's copy of `repos.json` before it writes the new copy, so a registry change rewrites each caller's refs in its sync PR.
-- The `repo-refs` action runs `--check` on a checkout with the registry at the action's own commit. In a caller, it also runs `uv lock --check`. `repo-refs.yml` runs it on the PR head at its own workflow commit. The `pr-template` check compares the `repos.json` copy. Both read the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. This repo runs the action in its `test` job.
+- The `repo-refs` action runs `--check` on a checkout with the registry at the action's own commit. In a caller, it also runs `uv lock --check`. `repo-refs.yml` runs it on the PR head at its own workflow commit. The action reads the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. The `pr-template` check compares the `repos.json` copy only on a PR that edits it. This repo runs the action in its `test` job.
 
 ## Composite actions
 

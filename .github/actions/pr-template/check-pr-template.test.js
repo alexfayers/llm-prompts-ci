@@ -265,7 +265,7 @@ test('check validates the live PR body, not the event payload body', async () =>
 test(`check fails a PR whose shared PR body files differ from the ${CI} copies`, async () => {
   const failures = [];
   await runCheck({
-    files: [],
+    files: [{ filename: '.github/PULL_REQUEST_TEMPLATE.md' }, { filename: '.github/pr-body.json' }, { filename: '.github/scripts/pr-body.js' }],
     copies: { '.github/PULL_REQUEST_TEMPLATE.md': '## What\n', '.github/pr-body.json': '{}' },
     core: { setFailed: (message) => failures.push(message) },
   });
@@ -274,6 +274,13 @@ test(`check fails a PR whose shared PR body files differ from the ${CI} copies`,
   assert.match(failures[0], new RegExp(`"\\.github\\/PULL_REQUEST_TEMPLATE\\.md" does not match the ${CI} copy`));
   assert.match(failures[0], new RegExp(`"\\.github\\/pr-body\\.json" does not match the ${CI} copy`));
   assert.doesNotMatch(failures[0], /pr-body\.js"/);
+});
+
+test('check skips a shared file that the PR does not change', async () => {
+  const failures = [];
+  await runCheck({ files: [{ filename: 'src/app.js' }], copies: { '.github/pr-body.json': '{}' }, core: { setFailed: (message) => failures.push(message) } });
+
+  assert.deepEqual(failures, []);
 });
 
 test(`check compares no shared files on ${CI} itself`, async () => {
@@ -286,7 +293,7 @@ test(`check compares no shared files on ${CI} itself`, async () => {
 test('check skips a shared file that the PR head lacks, even when its base has it', async () => {
   const failures = [];
   await runCheck({
-    files: [],
+    files: [{ filename: '.github/pr-body.json' }, { filename: '.github/scripts/pr-body.js' }],
     copies: { '.github/pr-body.json': null, '.github/scripts/pr-body.js': 'drifted' },
     core: { setFailed: (message) => failures.push(message) },
   });
@@ -313,14 +320,14 @@ test('check fails a PR that deletes or renames a shared file', async () => {
 });
 
 test('check rejects when reading the PR copy fails for a reason other than a missing file', async () => {
-  await assert.rejects(runCheck({ files: [], headError: 500 }), /Server Error/);
+  await assert.rejects(runCheck({ files: [{ filename: '.github/pr-body.json' }], headError: 500 }), /Server Error/);
 });
 
 test('check fails a PR whose copy differs from the shared file rendered for its repo', async () => {
   const failures = [];
   const automation = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'project-automation.yml'), 'utf8');
   await runCheck({
-    files: [],
+    files: [{ filename: 'release-please-config.json' }, { filename: '.github/workflows/project-automation.yml' }],
     repo: REPOS.find(({ package: pkg }) => pkg === 'cline-hooks').repo,
     copies: {
       'release-please-config.json': fs.readFileSync(path.join(ROOT, 'templates', 'release-please-config.json'), 'utf8'),
