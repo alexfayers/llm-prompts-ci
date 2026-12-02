@@ -82,10 +82,12 @@ test('prompt-checks.yml reads the llm-prompts repo from repos.json at its own co
 
 test('workflows take the ci repo from the workflow context', () => {
   const { ci } = JSON.parse(read('.github', 'repos.json'));
-  const ref = new RegExp(`(?<![\\w.$-])${ci}(?![\\w.(-])`);
+  const ref = new RegExp(`(?<![\\w.$-])${ci}(?![\\w(-]|\\.(?!git\\b))`);
   assert.ok(!ref.test('ci(sync): keep names'));
   assert.ok(ref.test(`fayers-ai/${ci}`));
   assert.ok(ref.test(`repositories: ${ci}`));
+  assert.ok(ref.test(`github.com/${ci}.git`));
+  assert.ok(!ref.test('ci.yml'));
   for (const name of fs.readdirSync(path.join(__dirname, '..', 'workflows'))) {
     const lines = read('.github', 'workflows', name).split('\n').filter((line) => !/^\s*(- )?uses: /.test(line));
     assert.deepEqual(lines.filter((line) => ref.test(line)), [], name);
