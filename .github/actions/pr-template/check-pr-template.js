@@ -79,6 +79,7 @@ async function findSharedFileIssues(github, context, files) {
   const deleted = new Set(
     files.map((f) => (f.status === 'removed' ? f.filename : f.status === 'renamed' ? f.previous_filename : null))
   );
+  const changed = new Set(files.map((f) => f.filename));
   const { head } = context.payload.pull_request;
   const read = (file) =>
     github.rest.repos
@@ -100,6 +101,7 @@ async function findSharedFileIssues(github, context, files) {
       issues.push(`"${file.to}" is deleted, but ${CANONICAL_REPO} shares it`);
       continue;
     }
+    if (!changed.has(file.to)) continue;
     const copy = await read(file.to);
     if (copy !== null && !matches(copy, file)) {
       issues.push(`"${file.to}" does not match the ${CANONICAL_REPO} copy`);
