@@ -143,6 +143,42 @@ test('a PR missing from the project is added then given its status', async () =>
   assert.match(queries[1], /updateProjectV2ItemFieldValue/);
 });
 
+const syncIssueEvent = async (payload) => {
+  const { github, queries } = trackedGithub();
+  const variables = [];
+  const graphql = github.graphql;
+  github.graphql = async (query, vars) => (variables.push(vars), graphql(query, vars));
+  await sync({ github, context: { eventName: 'issues', repo: { owner: 'o', repo: 'r' }, payload }, core: { info() {} } });
+  return { queries, variables };
+};
+
+test('an opened or reopened issue is added to the project without a status', async () => {
+  for (const action of ['opened', 'reopened']) {
+    const { queries, variables } = await syncIssueEvent({ action, issue: { node_id: 'I_1' } });
+    assert.equal(queries.length, 1);
+    assert.match(queries[0], /addProjectV2ItemById/);
+    assert.equal(variables[0].contentId, 'I_1');
+  }
+});
+
+test('a closed issue is not added to the project', async () => {
+  assert.equal((await syncIssueEvent({ action: 'closed', issue: { node_id: 'I_1' } })).queries.length, 0);
+});
+
+test('a transferred issue adds the issue in the destination repo unless it is private', async () => {
+  const changes = (isPrivate) => ({ new_issue: { node_id: 'I_2' }, new_repository: { private: isPrivate } });
+  const { variables } = await syncIssueEvent({ action: 'transferred', issue: { node_id: 'I_1' }, changes: changes(false) });
+  assert.equal(variables[0].contentId, 'I_2');
+  assert.equal((await syncIssueEvent({ action: 'transferred', issue: { node_id: 'I_1' }, changes: changes(true) })).queries.length, 0);
+});
+
+test('the project sync runs on issue events and the workflow triggers on opened and transferred issues', () => {
+  assert.match(actionStep('Sync project status'), /\n        github.event_name == 'issues' \|\|\n/);
+  const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/project-automation.yml'), 'utf8');
+  assert.match(workflow, /issues:\n    types: \[opened, closed, reopened, transferred\]/);
+  assert.match(actionStep('Check dependencies'), /github.event_name == 'issues' && contains\(fromJSON\('\["closed", "reopened"\]'\), github.event.action\)/);
+});
+
 test('release-please PRs are recognised by their branch', () => {
   assert.equal(isReleasePr({ payload: { pull_request: { head: { ref: 'release-please--branches--main' } } } }), true);
   assert.equal(isReleasePr({ payload: { workflow_run: { head_branch: 'release-please--branches--main' } } }), true);

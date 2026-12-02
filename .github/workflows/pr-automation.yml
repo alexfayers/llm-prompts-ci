@@ -57,7 +57,7 @@ jobs:
           fallback-client-id: ${{ secrets.CI_BOT_CLIENT_ID }}
           fallback-private-key: ${{ secrets.CI_BOT_PRIVATE_KEY }}
       - id: ci-bot-org
-        if: github.event_name == 'issues' || (github.event_name == 'pull_request_target' && contains(fromJSON('["closed", "reopened"]'), github.event.action))
+        if: (github.event_name == 'issues' || github.event_name == 'pull_request_target') && contains(fromJSON('["closed", "reopened"]'), github.event.action)
         uses: fayers-ai/ci/.github/actions/app-token@main
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}

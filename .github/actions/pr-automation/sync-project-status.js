@@ -158,9 +158,24 @@ async function syncOpenPrs({ github, context, core }) {
   }
 }
 
+async function syncIssue({ github, context: { payload }, core }) {
+  const { action, changes } = payload;
+  if (action === 'closed') {
+    return;
+  }
+  if (action === 'transferred' && changes.new_repository.private) {
+    core.info('Transferred to a private repo: skipping.');
+    return;
+  }
+  await addToProject(github, (action === 'transferred' ? changes.new_issue : payload.issue).node_id);
+}
+
 async function sync({ github, context, core }) {
   if (context.eventName === 'schedule') {
     return syncOpenPrs({ github, context, core });
+  }
+  if (context.eventName === 'issues') {
+    return syncIssue({ github, context, core });
   }
   if (isReleasePr(context)) {
     core.info('Release PR: skipping.');
