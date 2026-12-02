@@ -60,7 +60,7 @@ test('paths-parity.yml reads the default folder from repos.json at its own commi
 
 test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
-  assert.match(smoke, /for file in \.github\/repos\.json \.node-version \.github\/scripts\/upgrade-smoke-hooks\.sh; do/);
+  assert.match(smoke, /for file in \.github\/repos\.json \.node-version \.github\/scripts\/upgrade-smoke-hooks\.sh \.github\/scripts\/upgrade-smoke-versions\.sh; do/);
   assert.match(smoke, /sh "\$RUNNER_TEMP\/upgrade-smoke-hooks\.sh" cline-hook\n/);
   assert.doesNotMatch(smoke, /hook_event_name/);
   assert.match(smoke, /raw\.githubusercontent\.com\/\$WORKFLOW_REPO\/\$WORKFLOW_SHA\/\$file/);
