@@ -76,7 +76,7 @@ test('holds the review check pending before polling', async () => {
   assert.deepEqual(calls, [['abc', 'codeowner-review', 'pending'], 'poll']);
 });
 
-function requestFixture(action, { draft = false, labels = [], error } = {}) {
+function requestFixture(action, { draft = false, labels = [], liveLabels = labels, error } = {}) {
   const calls = [];
   const warnings = [];
   const github = {
@@ -86,6 +86,7 @@ function requestFixture(action, { draft = false, labels = [], error } = {}) {
       }
       calls.push([route, params.pull_number]);
     },
+    rest: { pulls: { get: async () => ({ data: { ...pull_request, labels: liveLabels.map((name) => ({ name })) } }) } },
   };
   const pull_request = { number: 7, draft, labels: labels.map((name) => ({ name })) };
   const context = { repo: { owner: 'owner', repo: 'r' }, payload: { action, pull_request } };
@@ -100,6 +101,7 @@ for (const [name, action, options, expected] of [
   ['requests a review when a PR opens as ready', 'opened', {}, [REQUEST]],
   ['skips a PR that opens as a draft', 'opened', { draft: true }, []],
   ['skips a ready PR with the review:agent label', 'ready_for_review', { labels: ['review:agent'] }, []],
+  ['skips a PR labelled review:agent after the event', 'opened', { liveLabels: ['review:agent'] }, []],
   ['skips other actions', 'synchronize', {}, []],
 ]) {
   test(name, async () => {
