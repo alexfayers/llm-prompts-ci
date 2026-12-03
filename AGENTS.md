@@ -11,7 +11,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 ## Shared files
 
 - `.github/shared-files.json` lists the files that `sync-shared-files.yml` copies to fayers-ai/prompts, fayers-ai/hooks and fayers-ai/memory, with their place in the caller and their text replacements. `.github/scripts/shared-files.js` writes them, and also writes `.github/workflows/copilot-setup-steps.yml`, built per repo from `templates/copilot-setup-steps.yml` by `copilot-setup-steps.js`.
-  - The `pr-template` action's `pr-template-check` status is the drift check: it checks that each shared file a caller PR changes matches, and fails when the PR deletes one.
+  - The `pr-template-check` status is the drift check: it checks that each shared file a caller PR changes matches, and fails when the PR deletes one.
   - `templates/paths/*.py` go to each repo's own folder (`paths-dir` in `.github/repos.json`). The files import nothing from a repo package. `names.py` gives each tool's `repo`, `package` and `command` from the synced `repos.json`, and `OWN` for the caller.
   - `pr-body.js` is the one PR body checker. `pr-body.json` holds the optional sections, the yappy tiers and the lockfiles.
   - Run as `node pr-body.js`, it reads `{"template", "body"}` JSON on stdin and prints the unfilled required sections and whether a `<!--` is left.
@@ -25,13 +25,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## Shared values
 
-- `.github/repos.json` holds the `owner` and `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `id`, `repo`, `package`, `command` and `paths-dir`. The sync, release, upgrade smoke, prompt checks and paths parity workflows read it, and so do `codeowner-review`, the `pr-template` check, `shared-files.js`, `copilot-setup-steps.js` and `repo-refs.js`.
+- `.github/repos.json` holds the `owner` and `ci` repo name, the GitHub App names in `apps`, and in `repos` each caller's `id`, `repo`, `package`, `command` and `paths-dir`. The sync, release, upgrade smoke and prompt checks workflows read it, and so do `codeowner-review`, `pr-template-check`, `shared-files.js`, `copilot-setup-steps.js` and `repo-refs.js`.
   - `id` is the stable key and never changes. `names.py` keys each tool by it, and upgrade smoke matches its `repo` input against it or the `package`. `.deps/` checkouts use `package`.
   - A login in `apps` with `[bot]` added passes `codeowner-review` without a review on the shared-files and release branches.
   - Shared workflows take the ci repo from `job.workflow_repository`, not from a literal name.
 - `.github/scripts/constants.js` holds the release and shared-files branch names, the Renovate branches that need no review and the Copilot reviewer login. Workflows still name the release and shared-files branches and the Copilot login, and `ci-workflow.test.js` checks each workflow copy matches.
 - `.node-version` sets the Node version of CI and the upgrade smoke job. `sync-shared-files.yml` copies it to each repo. The shared Renovate preset skips `.node-version`, and only this repo's `renovate.json` updates it.
-- The upgrade smoke, paths parity and prompt checks workflows read `repos.json` and `.node-version` at their own workflow commit.
+- The upgrade smoke and prompt checks workflows read `repos.json` and `.node-version` at their own workflow commit.
 - This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `renovate-config.yml`, which runs only on a change to the Renovate config.
 
 ## Repo refs
@@ -41,7 +41,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - `--check REGISTRY [--from OLD] DIR` reads refs after `github.com/`, `github.com:`, `githubusercontent.com/`, `github>`, `uses: `, `repository: `, `-R `, `--repo ` or `repos/`, and `owner/name#N`. It fails on a ref to a registry `ci`, `repo` or `package` name that is not a current pair, when the owner is the registry or `--from` owner, or the name is not a current `ci` or `repo` name. So `other/ci` passes. With `WORKFLOW_REPOSITORY` set, it also fails when the registry's `owner/ci` differs from it.
   - `--verify REGISTRY [--from OLD] DIR` calls `gh api` to check that each `uses:` ref to a registry repo resolves, and that each old pair redirects to its new name.
 - The sync runs `--fix` from the caller's copy of `repos.json` before it writes the new copy, so a registry change rewrites each caller's refs in its sync PR.
-- The `repo-refs` action runs `--check` on a checkout with the registry at the action's own commit. In a caller, it also runs `uv lock --check`. `repo-refs.yml` runs it on the PR head at its own workflow commit. The action reads the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. The `pr-template` check compares the `repos.json` copy only on a PR that edits it. This repo runs the action in its `test` job.
+- The `repo-refs` action runs `--check` on a checkout with the registry at the action's own commit. In a caller, it also runs `uv lock --check`. `repo-refs.yml` runs it on the PR head at its own workflow commit. The action reads the registry at the ci repo's main, so a `repos.json` change fails each caller's open PRs until that caller's sync PR merges and the PR rebases. `pr-template-check` compares the `repos.json` copy only on a PR that edits it. This repo runs the action in its `test` job.
 
 ## Composite actions
 
@@ -73,7 +73,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - `release-please.yml` writes the release note credits.
 - `thanks.js` groups entries by scope under `#### scope` headings in the release PR body, the release body and the newest version of `CHANGELOG.md` on the release branch. It commits `CHANGELOG.md` only when the text changes. `release-please.yml` runs the auto-merge step after that commit. With `always-update`, each run rebuilds the release branch and commits the grouped `CHANGELOG.md` again, so each run pushes twice.
 - Each repo calls `release-dispatch.yml` on push to main, which triggers `releases.yml` for that repo.
-- On release PRs (`release-please--branches--main`), the shared prompt, review instructions parity, size comment and benchmark comment jobs skip. Dependency, codeowner review, labelling and auto-merge jobs still run.
+- On release PRs (`release-please--branches--main`), the shared prompt, size comment and benchmark comment jobs skip. Dependency, codeowner review, labelling and auto-merge jobs still run.
 
 ## Scheduled recovery
 
