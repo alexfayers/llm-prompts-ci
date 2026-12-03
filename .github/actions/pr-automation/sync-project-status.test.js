@@ -80,16 +80,19 @@ test('a PR review event uses the payload PR', async () => {
 
 test('the codeowner review gate runs on pull_request_review events', () => {
   const action = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8');
-  assert.match(action, /- name: Codeowner review gate\n      if: \|[^]*?github.event_name == 'pull_request_review' \|\|[^]*?continue-on-error/);
+  assert.match(action, /- name: Codeowner review gate\n      if: \|[^]*?inputs.event-name == 'pull_request_review' \|\|[^]*?continue-on-error/);
 });
 
 test('an empty automation token skips only its steps, then fails the job', () => {
   const steps = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').slice(1);
   const tokenSteps = steps.filter((step) => step.includes('github-token: ${{ inputs.automation-token }}'));
-  const fallbackSteps = steps.filter((step) => /AUTOMATION_TOKEN: \$\{\{ (inputs\.dependencies-token \|\| )?inputs\.automation-token \}\}/.test(step));
+  const gated = (step) => /inputs.automation-token != ''/.test(step.split('\n      uses: ')[0]);
+  const envSteps = steps.filter((step) => /AUTOMATION_TOKEN: \$\{\{ (contains\(fromJSON\('\["closed", "reopened"\]'\), inputs\.event-action\) && inputs\.dependencies-token \|\| )?inputs\.automation-token \}\}/.test(step));
+  const fallbackSteps = envSteps.filter((step) => !gated(step));
+  assert.equal(envSteps.length - fallbackSteps.length, 1);
   assert.equal(tokenSteps.length, 5);
   assert.equal(fallbackSteps.length, 4);
-  for (const step of tokenSteps) assert.match(step.split('\n      uses: ')[0], /inputs.automation-token != ''/, step);
+  for (const step of tokenSteps) assert.ok(gated(step), step);
   for (const step of fallbackSteps) assert.match(step, /removeClient: process.env.AUTOMATION_TOKEN \? getOctokit\(process.env.AUTOMATION_TOKEN\) : github|getOctokit, token: process.env.AUTOMATION_TOKEN \}/, step);
   assert.ok(steps.findIndex((step) => step.startsWith('Codeowner review gate')) < steps.length - 1);
   assert.match(steps.at(-1), /^Fail on an empty automation token\n      if: \$\{\{ !cancelled\(\) && inputs.automation-token == '' \}\}\n      shell: bash\n      run: \|\n        echo "::error::[^\n]*\n        exit 1\n$/);
@@ -97,21 +100,21 @@ test('an empty automation token skips only its steps, then fails the job', () =>
 
 test('the project status sync runs on PR comment events', () => {
   const action = fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8');
-  assert.match(action, /- name: Sync project status\n      if: \|[^]*?github.event_name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
+  assert.match(action, /- name: Sync project status\n      if: \|[^]*?inputs.event-name == 'issue_comment' && github.event.issue.pull_request[^]*?uses:/);
 });
 
 const actionStep = (name) => fs.readFileSync(path.join(__dirname, 'action.yml'), 'utf8').split('\n    - name: ').find((step) => step.startsWith(`${name}\n`)).split('\n      uses: ')[0];
 
 test('the project status sync runs on every PR event and the workflow runs the codeowner gate handles', () => {
   const step = actionStep('Sync project status');
-  assert.match(step, /\n        github.event_name == 'pull_request_target' \|\|\n/);
+  assert.match(step, /\n        inputs.event-name == 'pull_request' \|\|\n/);
   assert.equal(step.match(/workflow_run.name\)/g).length, 1);
-  assert.ok(step.includes(actionStep('Codeowner review gate').match(/\(github.event_name == 'workflow_run' && contains\(fromJSON\('[^']*'\), github.event.workflow_run.name\)\)/)[0]));
+  assert.ok(step.includes(actionStep('Codeowner review gate').match(/\(inputs.event-name == 'workflow_run' && contains\(fromJSON\('[^']*'\), github.event.workflow_run.name\)\)/)[0]));
 });
 
 test('blocked labelling runs on every open PR event and cannot skip the later steps', () => {
   const step = actionStep('Label blocked PR');
-  assert.match(step, /\(github.event_name == 'pull_request_target' && github.event.action != 'closed'\) \|\|\n/);
+  assert.match(step, /\(inputs.event-name == 'pull_request' && inputs.event-action != 'closed'\) \|\|\n/);
   assert.match(step, /\n      continue-on-error: true$/);
 });
 
@@ -184,10 +187,10 @@ test('a transferred issue adds the issue in the destination repo unless it is pr
 });
 
 test('the project sync runs on issue events and the workflow triggers on opened and transferred issues', () => {
-  assert.match(actionStep('Sync project status'), /\n        github.event_name == 'issues' \|\|\n/);
+  assert.match(actionStep('Sync project status'), /\n        inputs.event-name == 'issues' \|\|\n/);
   const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/project-automation.yml'), 'utf8');
   assert.match(workflow, /issues:\n    types: \[opened, closed, reopened, transferred\]/);
-  assert.match(actionStep('Check dependencies'), /github.event_name == 'issues' && contains\(fromJSON\('\["closed", "reopened"\]'\), github.event.action\)/);
+  assert.match(actionStep('Check dependencies'), /inputs.event-name == 'issues' && contains\(fromJSON\('\["closed", "reopened"\]'\), inputs.event-action\)/);
 });
 
 test('release-please PRs are recognised by their branch', () => {
@@ -224,5 +227,5 @@ test('the dependency check writes unblocked after the other writers, and the tem
   assert.ok(at('Check dependencies') > Math.max(at('Label blocked PR'), at('Label conflicting PR')));
   assert.ok(at('Check the PR template') >= 0 && at('Check the PR template') < at('Label conflicting PR'));
   for (const name of ['Check dependencies', 'Check the PR template']) assert.match(actionStep(name), /!cancelled\(\)/, name);
-  assert.match(actionStep('Check dependencies'), /github.event_name == 'repository_dispatch' && github.event.action == 'dependencies-recheck'/);
+  assert.match(actionStep('Check dependencies'), /inputs.event-name == 'repository_dispatch' && inputs.event-action == 'dependencies-recheck'/);
 });

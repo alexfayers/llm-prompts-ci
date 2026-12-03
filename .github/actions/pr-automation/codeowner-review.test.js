@@ -12,7 +12,7 @@ const CODEOWNERS = `*.md @${OWNER}\n/src/*/prompts/**/rules/ @${OWNER} @friend\n
 
 const COPILOT_NO_COMMENTS = ['copilot-pull-request-reviewer[bot]', 'COMMENTED', true];
 
-function fixture({ author, files, reviews = [], labels = ['review:agent'], branch = 'feature', requested = [], draft = false, permission = 'none', codeowners = CODEOWNERS, events = [], suites = [], createdAt = '2020-01-01T00:00:00Z', copilotComments = [], eventName = 'pull_request_target', copilotApproved = true, labelEvents = labels.filter((name) => name.startsWith('review:')).map((name) => [name, OWNER, '2020-01-01T00:00:00Z']), comments = [], collaborators = {}, activities = [], diffs = {} }) {
+function fixture({ author, files, reviews = [], labels = ['review:agent'], branch = 'feature', requested = [], draft = false, permission = 'none', codeowners = CODEOWNERS, events = [], suites = [], createdAt = '2020-01-01T00:00:00Z', copilotComments = [], eventName = 'pull_request', copilotApproved = true, labelEvents = labels.filter((name) => name.startsWith('review:')).map((name) => [name, OWNER, '2020-01-01T00:00:00Z']), comments = [], collaborators = {}, activities = [], diffs = {} }) {
   reviews = [...(copilotApproved ? [COPILOT_NO_COMMENTS] : []), ...reviews];
   const calls = [];
   const labelCalls = [];

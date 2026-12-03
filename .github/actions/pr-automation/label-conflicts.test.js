@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { labelConflicts, clearStateLabels } = require('./label-conflicts.js');
 
-async function run({ mergeable, labels = [], reviewDecision = null, reviews = [], actor = 'github-actions[bot]', open = [], rules = [], runs = [], commitStatuses = [], statuses = [], payload = { pull_request: { number: 7, head: { sha: 'abc' }, base: { ref: 'main' } } } }) {
+async function run({ mergeable, labels = [], reviewDecision = null, reviews = [], actor = 'github-actions[bot]', open = [], rules = [], runs = [], commitStatuses = [], statuses = [], payload = { pull_request: { number: 7, head: { sha: 'abc' }, base: { ref: 'main' } } }, eventName }) {
   const changes = [];
   const states = [].concat(mergeable);
   const record = (kind) => async (args) => changes.push([kind, args.issue_number, args.labels ?? args.name]);
@@ -13,7 +13,7 @@ async function run({ mergeable, labels = [], reviewDecision = null, reviews = []
     rest: { pulls: { list: 'pulls', get: async ({ pull_number }) => ({ data: { head: { sha: `head${pull_number}` }, labels: labels.map((name) => ({ name })) } }) }, repos: { getCombinedStatusForRef: async () => ({ data: { statuses: commitStatuses } }), getBranchRules: 'rules', createCommitStatus: async ({ sha, context: name, state }) => statuses.push([name, sha, state]) }, checks: { listForRef: 'checks' }, issues: { createLabel: record('createLabel'), addLabels: record('addLabels'), removeLabel: () => assert.fail('removal must use the token client') } },
   };
   const removeClient = { graphql: async () => ({ repository: { pullRequest: { id: 'PR', isInMergeQueue: false } } }), rest: { issues: { removeLabel: record('removeLabel') } } };
-  const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', payload };
+  const context = { repo: { owner: 'o', repo: 'r' }, ref: 'refs/heads/main', eventName, payload };
   await labelConflicts({ github, removeClient, context, core: { warning() {} }, delay: async () => {} });
   return changes;
 }
@@ -101,6 +101,12 @@ test('a finished CI run checks only the PR with that head commit', async () => {
   const open = [3, 7].map((number) => ({ number, head: { sha: `sha${number}` }, base: { ref: 'main' } }));
   const options = { mergeable: 'MERGEABLE', rules: required, runs: [{ name: 'test', conclusion: 'failure' }], open, payload: { workflow_run: { head_sha: 'sha7' } } };
   assert.deepEqual(await run(options), added);
+});
+
+test('a scheduled run rechecks only the open PRs labelled with merge conflicts', async () => {
+  const open = [{ number: 3, head: { sha: 'a' }, base: { ref: 'main' }, labels: [{ name: 'blocked:conflicts' }] }, { number: 4, head: { sha: 'b' }, base: { ref: 'main' }, labels: [] }];
+  const changes = await run({ mergeable: ['MERGEABLE', 'MERGEABLE'], labels: ['blocked:conflicts'], open, payload: {}, eventName: 'schedule' });
+  assert.deepEqual(changes, [['removeLabel', 3, 'blocked:conflicts']]);
 });
 
 test('a closed PR loses every bot-managed state label it has', async () => {

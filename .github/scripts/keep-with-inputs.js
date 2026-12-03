@@ -1,5 +1,6 @@
 const KEY = /^([^\s#-][^:]*?)\s*:(\s|$)/;
 const MARKER = '# keep';
+const RETIRED_EVENTS = ['pull_request_target'];
 const isBlank = (line) => line.trim() === '';
 const isComment = (line) => line.trimStart().startsWith('#');
 const indentOf = (line) => line.search(/\S/);
@@ -97,9 +98,18 @@ function keepEvent(out, target, { event, kept }) {
   out.splice(anchor ? own.get(anchor).to : on.from + 1, 0, ...kept);
 }
 
+function dropRetiredEvents(lines, templateLines) {
+  const kept = children(templateLines, top(templateLines).get('on'));
+  const retired = [...children(lines, top(lines).get('on'))].filter(([event]) => RETIRED_EVENTS.includes(event) && !kept.has(event));
+  for (const [, entry] of retired.reverse()) {
+    replace(lines, entry, []);
+  }
+  return lines;
+}
+
 function keepWithInputs(template, target) {
   const out = template.split(/\r?\n/);
-  const targetLines = target.split(/\r?\n/);
+  const targetLines = dropRetiredEvents(target.split(/\r?\n/), out);
   const blocks = carriedBlocks(targetLines);
   for (const block of blocks) {
     if (block.job) {

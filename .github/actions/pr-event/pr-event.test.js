@@ -1,0 +1,183 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { load, apply, PR_EVENT_WORKFLOW, PR_ACTIONS } = require('./pr-event.js');
+
+const read = (...parts) => fs.readFileSync(path.join(__dirname, '..', '..', '..', ...parts), 'utf8');
+const repo = { owner: 'fayers-ai', repo: 'prompts' };
+const HEAD = { sha: 'abc', repo: { full_name: 'someone/prompts' } };
+
+function setup({ event, pr = {}, run = {} } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-event-'));
+  const artifact = path.join(dir, 'artifact');
+  fs.mkdirSync(artifact);
+  if (event !== undefined) fs.writeFileSync(path.join(artifact, 'event.json'), typeof event === 'string' ? event : JSON.stringify(event));
+  const outputs = {};
+  const messages = [];
+  const fetched = { number: 7, state: 'open', draft: false, head: HEAD, labels: [{ name: 'review:agent' }], ...pr };
+  const calls = [];
+  const github = { rest: { pulls: { get: async (args) => (calls.push(args), { data: fetched }) } } };
+  if (pr === null) github.rest.pulls.get = async (args) => (calls.push(args), Promise.reject(Object.assign(new Error('Not Found'), { status: 404 })));
+  const core = {
+    setOutput: (key, value) => (outputs[key] = value),
+    info: (message) => messages.push(message),
+    setFailed: (message) => messages.push(`failed: ${message}`),
+  };
+  const context = {
+    eventName: 'workflow_run',
+    repo,
+    payload: { repository: { full_name: 'fayers-ai/prompts' }, workflow_run: { name: PR_EVENT_WORKFLOW, conclusion: 'success', event: 'pull_request', head_sha: HEAD.sha, head_repository: HEAD.repo, ...run } },
+  };
+  const file = path.join(dir, 'pr-event.json');
+  return { github, core, context, outputs, messages, calls, file, run: () => load({ github, context, core, artifact, file }) };
+}
+
+const saved = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+test('a recorded PR event becomes a pull_request event with the PR fetched from the API', async () => {
+  const s = setup({ event: { number: 7, action: 'labeled', label: { name: 'review:agent' }, requested_reviewer: null, requested_team: null } });
+  await s.run();
+  assert.deepEqual(s.calls, [{ ...repo, pull_number: 7 }]);
+  assert.deepEqual(s.outputs, { name: 'pull_request', action: 'labeled', number: '7' });
+  const { eventName, payload } = saved(s.file);
+  assert.equal(eventName, 'pull_request');
+  assert.equal(payload.pull_request.labels[0].name, 'review:agent');
+  assert.deepEqual(payload.label, { name: 'review:agent' });
+  assert.deepEqual(payload.repository, { full_name: 'fayers-ai/prompts' });
+});
+
+test('only the allowed fields of the record reach the payload', async () => {
+  const s = setup({ event: { number: 7, action: 'review_requested', requested_reviewer: { login: 'Copilot', type: 'Bot', extra: 1 }, pull_request: { head: { ref: 'evil' } } } });
+  await s.run();
+  const { payload } = saved(s.file);
+  assert.deepEqual(payload.requested_reviewer, { login: 'Copilot', type: 'Bot' });
+  assert.deepEqual(payload.pull_request.head, HEAD);
+  assert.equal(payload.label, undefined);
+});
+
+for (const [name, event] of [
+  ['a number that is not a positive integer', { number: '7', action: 'opened' }],
+  ['an unknown action', { number: 7, action: 'deleted' }],
+  ['a label without a string name', { number: 7, action: 'labeled', label: { name: 3 } }],
+  ['a reviewer without a string login', { number: 7, action: 'review_requested', requested_reviewer: { login: {} } }],
+  ['broken JSON', '{'],
+]) {
+  test(`a record with ${name} fails the step`, async () => {
+    const s = setup({ event });
+    await s.run();
+    assert.equal(s.outputs.name, 'skipped');
+    assert.ok(s.messages.some((message) => message.startsWith('failed: Invalid')), s.messages.join('\n'));
+    assert.ok(!fs.existsSync(s.file));
+  });
+}
+
+for (const [name, pr, event] of [
+  ['another head commit', { head: { ...HEAD, sha: 'other' } }, { number: 7, action: 'synchronize' }],
+  ['another head repo', { head: { ...HEAD, repo: { full_name: 'other/prompts' } } }, { number: 7, action: 'synchronize' }],
+  ['an open PR on a closed event', {}, { number: 7, action: 'closed' }],
+  ['a closed PR on an open event', { state: 'closed' }, { number: 7, action: 'labeled', label: { name: 'review:agent' } }],
+  ['a draft PR on ready_for_review', { draft: true }, { number: 7, action: 'ready_for_review' }],
+  ['a ready PR on converted_to_draft', {}, { number: 7, action: 'converted_to_draft' }],
+  ['a label the PR does not have', {}, { number: 7, action: 'labeled', label: { name: 'blocked:checks' } }],
+  ['a deleted head repo on an open event', { head: { sha: HEAD.sha, repo: null } }, { number: 7, action: 'synchronize' }],
+  ['a PR that does not exist', null, { number: 7, action: 'opened' }],
+]) {
+  test(`a record that disagrees with the live PR (${name}) is skipped`, async () => {
+    const s = setup({ event, pr });
+    await s.run();
+    assert.deepEqual(s.outputs, { name: 'skipped', action: '', number: '' });
+    assert.ok(!fs.existsSync(s.file));
+    assert.ok(!s.messages.some((message) => message.startsWith('failed: ')));
+  });
+}
+
+test('a closed PR whose head repo was deleted still matches on the head commit', async () => {
+  const s = setup({ event: { number: 7, action: 'closed' }, pr: { state: 'closed', head: { sha: HEAD.sha, repo: null } } });
+  await s.run();
+  assert.equal(s.outputs.name, 'pull_request');
+});
+
+test('a missing record fails the step as not downloaded', async () => {
+  const s = setup();
+  await s.run();
+  assert.equal(s.outputs.name, 'skipped');
+  assert.ok(s.messages.some((message) => message.startsWith('failed: ') && message.includes('record not downloaded')), s.messages.join('\n'));
+});
+
+test('a PR event run from another trigger than pull_request is skipped', async () => {
+  const s = setup({ event: { number: 7, action: 'opened' }, run: { event: 'workflow_dispatch' } });
+  await s.run();
+  assert.equal(s.outputs.name, 'skipped');
+  assert.deepEqual(s.calls, []);
+});
+
+test('a PR event run that did not succeed is skipped', async () => {
+  const s = setup({ event: { number: 7, action: 'opened' }, run: { conclusion: 'failure' } });
+  await s.run();
+  assert.equal(s.outputs.name, 'skipped');
+  assert.deepEqual(s.calls, []);
+});
+
+test('other events pass through unchanged', async () => {
+  const s = setup();
+  s.context.eventName = 'issue_comment';
+  s.context.payload = { action: 'created', issue: { number: 4 } };
+  await s.run();
+  assert.deepEqual(s.outputs, { name: 'issue_comment', action: 'created', number: '4' });
+  assert.ok(!fs.existsSync(s.file));
+  s.context.eventName = 'workflow_run';
+  s.context.payload = { action: 'completed', workflow_run: { name: 'CI' } };
+  await s.run();
+  assert.deepEqual(s.outputs, { name: 'workflow_run', action: 'completed', number: '' });
+});
+
+test('apply swaps in the saved event and leaves the context alone without one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-event-'));
+  const file = path.join(dir, 'pr-event.json');
+  const context = { eventName: 'workflow_run', payload: { workflow_run: {} } };
+  apply(context, file);
+  assert.equal(context.eventName, 'workflow_run');
+  fs.writeFileSync(file, JSON.stringify({ eventName: 'pull_request', payload: { action: 'opened' } }));
+  assert.equal(apply(context, file), context);
+  assert.deepEqual(context, { eventName: 'pull_request', payload: { action: 'opened' } });
+});
+
+test('the PR event workflow records every action project automation handles and holds no secrets', () => {
+  const workflow = read('.github', 'workflows', 'pr-event.yml');
+  assert.ok(workflow.startsWith(`name: ${PR_EVENT_WORKFLOW}\n`));
+  assert.ok(workflow.includes(`    types: [${PR_ACTIONS.join(', ')}]\n`));
+  assert.match(workflow, /\npermissions: \{\}\n/);
+  assert.doesNotMatch(workflow, /secrets\.|checkout/);
+  const lines = workflow.split('\n');
+  const start = lines.findIndex((line) => /^ +run: /.test(line));
+  const indent = lines[start].search(/\S/);
+  const end = lines.findIndex((line, i) => i > start && line.trim() && line.search(/\S/) <= indent);
+  const block = lines.slice(start, end < 0 ? undefined : end);
+  assert.ok(block.length > 1);
+  for (const line of block) assert.doesNotMatch(line, /\$\{\{/, line);
+  assert.match(read('.github', 'actions', 'pr-event', 'action.yml'), /if: [^\n]*github\.event\.workflow_run\.event == 'pull_request'/);
+  const automation = read('.github', 'workflows', 'project-automation.yml');
+  assert.match(automation, new RegExp(`workflows: \\[[^\\]]*${PR_EVENT_WORKFLOW}[^\\]]*\\]`));
+  assert.ok(JSON.parse(read('.github', 'shared-files.json')).some(({ from }) => from === '.github/workflows/pr-event.yml'));
+});
+
+test('a same-repo PR event run shares the PR number group, and a fork or review request run gets its own', () => {
+  const group = read('.github', 'workflows', 'project-automation.yml').match(/^ {2}group: (.*)$/m)[1];
+  const title = 'github.event.workflow_run.display_title';
+  const prEvent = "github.event.workflow_run.name == 'PR event'";
+  const sameRepo = `${prEvent} && github.event.workflow_run.head_repository.full_name == github.repository && !startsWith(${title}, 'review-requested-') && ${title} ||`;
+  assert.ok(group.includes(sameRepo), group);
+  assert.ok(group.includes(`${prEvent} && format('pr-event-{0}-{1}', github.event.workflow_run.head_repository.full_name, ${title}) ||`), group);
+  assert.ok(group.indexOf(sameRepo) < group.indexOf("format('pr-event-"), group);
+  assert.doesNotMatch(group, /pull_requests\[0\]/);
+});
+
+test('no workflow or action uses pull_request_target', () => {
+  for (const dir of [path.join('.github', 'workflows'), path.join('.github', 'actions', 'pr-automation')]) {
+    for (const name of fs.readdirSync(path.join(__dirname, '..', '..', '..', dir)).filter((name) => name.endsWith('.yml'))) {
+      assert.doesNotMatch(read(dir, name), /pull_request_target/, name);
+    }
+  }
+});

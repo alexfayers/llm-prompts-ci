@@ -1,0 +1,40 @@
+name: PR event
+description: Turn a completed run of the PR event workflow into a pull_request event with the PR fetched from the API, for the steps of the pr-automation action. Other events pass through unchanged.
+inputs:
+  github-token:
+    description: Token that reads the run's artifact and the PR.
+    required: true
+outputs:
+  name:
+    description: The event name, pull_request for a PR event run, or skipped when the run's record does not fit the live PR.
+    value: ${{ steps.load.outputs.name }}
+  action:
+    description: The event's action.
+    value: ${{ steps.load.outputs.action }}
+  number:
+    description: The PR or issue number, when the event has one.
+    value: ${{ steps.load.outputs.number }}
+runs:
+  using: composite
+  steps:
+    - name: Download the PR event record
+      if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PR event' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: pr-event
+        path: ${{ runner.temp }}/pr-event-record
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Load the PR event
+      id: load
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { load } = require(`${process.env.ACTION_PATH}/pr-event.js`)
+          await load({ github, context, core, artifact: `${process.env.RUNNER_TEMP}/pr-event-record` })

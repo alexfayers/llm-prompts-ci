@@ -196,4 +196,4 @@ async function sync({ github, context, core }) {
   await syncPr(github, context.repo, pr);
 }
 
-module.exports = { PROJECT_ID, findPullRequest, findPr, isReleasePr, fetchPr, isBlocked, REVIEWS, CODEOWNER_REVIEW_CONTEXT, writerReviews, changesRequested, hasReviewRequirements, resolveStatus, setStatus, sync };
+module.exports = { PROJECT_ID, STATUS_OPTION, PROJECT_ITEM_FIELDS, findPullRequest, findPr, isReleasePr, fetchPr, isBlocked, REVIEWS, CODEOWNER_REVIEW_CONTEXT, writerReviews, changesRequested, hasReviewRequirements, resolveStatus, setStatus, sync };

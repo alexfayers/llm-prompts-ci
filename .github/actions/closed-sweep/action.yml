@@ -1,0 +1,33 @@
+name: Closed sweep
+description: Find recently closed PRs whose closed event never ran, for the pr-automation action to replay.
+inputs:
+  github-token:
+    description: App token that lists closed PRs and reads their Projects board status, which github.token cannot read.
+    required: true
+  project:
+    description: Set to false to count only state labels, not the board status.
+    required: false
+    default: 'true'
+outputs:
+  numbers:
+    description: JSON list of the PR numbers that missed their closed event.
+    value: ${{ steps.find.outputs.numbers }}
+  recheck:
+    description: true when a listed PR kept a state label, so its dependents need a recheck with the org token.
+    value: ${{ steps.find.outputs.recheck }}
+runs:
+  using: composite
+  steps:
+    - name: Find missed closed events
+      id: find
+      continue-on-error: true
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PROJECT: ${{ inputs.project == 'true' && !github.event.repository.private }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const { findMissedClosed } = require(`${process.env.ACTION_PATH}/../pr-automation/closed-sweep.js`)
+          await findMissedClosed({ github, context, core, project: process.env.PROJECT === 'true' })

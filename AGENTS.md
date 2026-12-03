@@ -21,6 +21,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
   - The script keeps every `with:` input of every job. It keeps an `on:` event or the `concurrency` block of the caller only when a line that is exactly `# keep` sits directly above it.
   - It takes the template's copy of every other block. It exits non-zero when the caller has an unmarked `on:` event that the template lacks, or an unmarked `concurrency` block when the template has none.
   - Before the template removes a trigger or the `concurrency` block that callers still have, edit each caller by hand to remove it first. Otherwise the sync fails.
+  - The script drops an event in its `RETIRED_EVENTS` list from the caller when the template lacks it, marked or not.
 
 ## Shared values
 
@@ -51,7 +52,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - `blocked.yml` sets the `unblocked` commit status on the event's PR head: pending with the blocked labels, or success when none is left. The job does not fail. A caller runs it as job `unblocked` in its own workflow on label events, apart from its main CI workflow.
 - The scripts that add or remove blocked labels set `unblocked` from the PR's labels after their change, since labels added with the job's `GITHUB_TOKEN` start no workflow.
-- `check-dependencies` sets `blocked:dependencies` and the `unblocked` status. On a release PR it sets only `unblocked`, from the PR's labels. A run without a PR or issue event, such as a push, sets `unblocked` on every open PR. The `automate` job runs it after the other steps that set `unblocked`, so its state wins. When it cannot read a PR's dependencies, it sets that PR's `unblocked` to failure. Only on `issues` events and PR `closed` or `reopened` events, `automate` mints an org-wide app token and passes it to the dependency check alone, to search the other repos and dispatch `dependencies-recheck` to them. Each `dependencies-recheck` run has its own concurrency group, so no push or schedule run cancels it.
+- `check-dependencies` sets `blocked:dependencies` and the `unblocked` status. On a release PR it sets only `unblocked`, from the PR's labels. A run without a PR or issue event, such as a push, sets `unblocked` on every open PR. The `automate` job runs it after the other steps that set `unblocked`, so its state wins. When it cannot read a PR's dependencies, it sets that PR's `unblocked` to failure. Only on `issues` events and PR `closed` or `reopened` events, `automate` mints an org-wide app token and passes it to the dependency check alone, to search the other repos and dispatch `dependencies-recheck` to them. A push or schedule run mints it only when the closed sweep finds a missed closed PR that kept a state label. Each `dependencies-recheck` run has its own concurrency group, so no push or schedule run cancels it.
 - `blocked:changes-requested` is set when the review decision is changes requested, or a reviewer with push access requested changes in their latest review. Only the latest 50 reviews are read.
 - `codeowner-review` passes by review tier label. A PR with none stays pending with "Needs a review:* label". Several tier labels count as the strictest. `tiers.js` holds what each tier needs.
   - `review:agent` passes and asks no human. `review:owner` needs the repo owner's approval: the approval comment on their own PR, or an approving review on another author's PR. It assigns the repo owner to a ready PR they opened, and asks the repo owner for a review on another author's PR, as `review:non-owner` does. `review:non-owner` also needs an approval review or comment from another collaborator with write access who is not the author or repo owner, and only it asks the review owners.
@@ -79,6 +80,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - Scheduled runs refresh `codeowner-review` waits that Copilot answered on any head. These runs ask the needed owners when the PR still needs an owner approval.
 - Callers need the `sync-shared-files.yml` updates merged for disabled-auto-merge events and scheduled recovery.
 
+## PR events
+
+- `pr-event.yml` (`PR event`) runs on `pull_request` with no secrets and `permissions: {}`. It uploads a `pr-event` artifact with the PR number, action, label name, requested reviewer and requested team. Its `run-name` is the PR number, or `review-requested-<number>-<reviewer>`. `project-automation.yml` puts a same-repo run in the PR number's concurrency group, shared with comment and review runs. A fork run or a review request run gets a group of its head repo and `run-name`.
+- The `pr-event` action runs first in `pr-automation.yml`. On a successful `PR event` run it downloads the artifact, keeps only those fields, and fetches the PR from the API. It skips a run not started by `pull_request`, a PR that is gone, and a run whose PR head commit or repo differs from the run's, or the PR's state, draft flag or labels contradict the action. A deleted head repo fits only a closed event. A missing or malformed record fails the job. It saves the event as `pull_request` for `apply()`, which every `pr-automation` script step calls, and passes `event-name`, `event-action` and `pr-number` to the `pr-automation` action. Other events pass through unchanged.
+- The `PR event` run from a first-time contributor's fork needs a maintainer's approval before it runs.
+- GitHub starts no `pull_request` run for a PR with a merge conflict. On a schedule, project automation rechecks the open PRs labelled `blocked:conflicts`. On a push or schedule, it replays the closed event of a PR closed between ten minutes and two hours ago that still has a state label or is not done on the board: it clears the labels, rechecks its dependents with the org token only when it had state labels, and sets the board status. Other events of a conflicted PR are lost until its next push.
+
 ## Merge queue
 
 - The `automate` job in `pr-automation.yml` runs on `merge_group` events with `github.token` and mints no app token. `merge-group.js` reads the PR number from the group's `head_ref` and reads the PR before it sets any status. It reads the base branch's required checks. For each one named `pr-template-check`, `check-dependencies` or `codeowner-review`, or ending in ` / ` and one of them, it copies the PR head's commit status, or else its latest check run, to the group commit. A missing state is failure. It sets a required `up-to-date` to success while a ruleset still requires it, and `unblocked` from the PR's labels, failure when blocked. A `head_ref` with no PR number sets only `unblocked`, to failure.
@@ -87,7 +95,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## PR template
 
-- The `automate` job sets the `pr-template-check` commit status with `github.token` on every `pull_request_target` event except `closed`, so the latest run in the PR's concurrency group sets it on the head. Bot PRs pass. When the check cannot run, the status is error. Callers may still run `pr-template.yml` with `workflow_call`. It fails on a missing PR body.
+- The `automate` job sets the `pr-template-check` commit status with `github.token` on every PR event except `closed`, so the latest run in the PR's concurrency group sets it on the head. Bot PRs pass. When the check cannot run, the status is error. Callers may still run `pr-template.yml` with `workflow_call`. It fails on a missing PR body.
 - `blocked:checks` follows failing required check runs and required commit statuses, except `unblocked`.
 
 ## Upgrade smoke

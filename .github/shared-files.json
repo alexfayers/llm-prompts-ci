@@ -10,6 +10,7 @@
   { "from": ".github/review.json" },
   { "from": ".github/scripts/upgrade-smoke-hooks.sh" },
   { "from": ".node-version" },
+  { "from": ".github/workflows/pr-event.yml" },
   { "from": "templates/release-please-config.json", "to": "release-please-config.json", "replace": { "__REPO__": "{package}" } },
   { "from": "templates/paths/tool_paths.py", "to": "{paths-dir}/tool_paths.py" },
   { "from": "templates/paths/path_migration.py", "to": "{paths-dir}/path_migration.py" },

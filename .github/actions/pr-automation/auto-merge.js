@@ -12,7 +12,7 @@ function isContributeBranch(ref) {
 
 async function enable({ github, context, core }) {
   const pr = context.payload.pull_request;
-  if (!isContributeBranch(pr.head.ref)) {
+  if (pr.draft || !isContributeBranch(pr.head.ref)) {
     return;
   }
 
