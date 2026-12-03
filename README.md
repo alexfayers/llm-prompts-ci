@@ -56,6 +56,10 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - The shared `project-automation.yml` sets the `pr-template-check` commit status. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs skip the body check. Bot PRs from this repo's `bot/shared-files` and release branches also skip the synced file check.
 - It also fails when the PR's copy of a file in `.github/shared-files.json` differs from the copy the sync writes for that repo. It skips a file that the PR does not have, unless the PR deletes it.
 
+## Repo settings
+
+- `repo-settings.yml` fails when the live rulesets or key settings of a repo differ from `.github/repo-settings.json`.
+
 ## Repo refs
 
 - The `repo-refs` action, and `repo-refs.yml` with `workflow_call`, fail a PR that refers to a repo in `.github/repos.json` by an old owner or name. The sync rewrites each caller's refs when `.github/repos.json` changes.

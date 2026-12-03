@@ -34,6 +34,13 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 - The upgrade smoke and prompt checks workflows read `repos.json` and `.node-version` at their own workflow commit.
 - This repo's `renovate.json` turns automerge off, so a person reviews each update of the shared CI. A regex manager in it updates the Renovate version pin in `renovate-config.yml`, which runs only on a change to the Renovate config.
 
+## Repo settings
+
+- `.github/repo-settings.json` holds the key settings and the own rulesets of the ci repo and each repo in `.github/repos.json`, keyed by repo name and ruleset name. It leaves out ids, timestamps, the ruleset source and `bypass_actors`. GitHub returns `bypass_actors` only to a token with write access to the ruleset.
+- `.github/scripts/repo-settings.js --check` reads the live state with `gh api` GET calls and prints each difference from the file. It fails on any difference, on a missing or extra ruleset, on a repeated ruleset name, and when the API leaves out a key setting. It needs exactly one of `--check` and `--write`. It compares every array as a set. `--write` rewrites the file from the live state.
+- `repo-settings.yml` runs `--check` daily, on dispatch, and on a push to main that changes the file, the script, the workflow or `repos.json`. It uses the org app token for the repos in `.github/repos.json`, since GitHub shows merge settings only to a token with contents write access.
+- The check never changes a live setting. To change a setting, change it in GitHub, then run `--write` and commit the file.
+
 ## Repo refs
 
 - `.github/scripts/repo-refs.js` reads and rewrites `owner/name` refs to the repos in `.github/repos.json`. It reads every regular file git tracks in the folder, except `CHANGELOG.md` and symlinks.
