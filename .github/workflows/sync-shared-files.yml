@@ -21,6 +21,9 @@ on:
       - templates/paths/path_migration.py
       - templates/paths/names.py
       - templates/paths/tests/test_path_migration.py
+      - .github/workflows/pr-review-relay.yml
+      - templates/workflows/hide-outdated-copilot-reviews.yml
+      - templates/workflows/size-comment.yml
       - .github/workflows/project-automation.yml
       - templates/copilot-setup-steps.yml
       - .github/scripts/copilot-setup-steps.js
