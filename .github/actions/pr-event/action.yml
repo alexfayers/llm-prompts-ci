@@ -18,7 +18,7 @@ runs:
   using: composite
   steps:
     - name: Download the PR event record
-      if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PR event' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+      if: github.event_name == 'workflow_run' && github.event.workflow_run.path == '.github/workflows/pr-event.yml' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
       continue-on-error: true
       uses: actions/download-artifact@v8
       with:

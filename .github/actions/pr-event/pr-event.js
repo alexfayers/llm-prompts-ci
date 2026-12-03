@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PR_EVENT_WORKFLOW = 'PR event';
+// A run's name is its run-name, so a PR event run is known by its workflow file.
+const PR_EVENT_PATH = '.github/workflows/pr-event.yml';
 const PR_ACTIONS = ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'edited', 'closed', 'synchronize', 'labeled', 'unlabeled', 'auto_merge_enabled', 'auto_merge_disabled', 'enqueued', 'dequeued', 'review_requested', 'review_request_removed'];
 const RECORD_FIELDS = { label: ['name'], requested_reviewer: ['login', 'type'], requested_team: ['slug'] };
 const EVENT_FILE = () => path.join(process.env.RUNNER_TEMP ?? '', 'pr-event.json');
@@ -49,7 +51,7 @@ function mismatch(record, pr, run) {
 async function load({ github, context, core, artifact, file = EVENT_FILE() }) {
   const run = context.payload.workflow_run;
   const output = (name, action = '', number = '') => Object.entries({ name, action, number: String(number) }).forEach(([key, value]) => core.setOutput(key, value));
-  if (context.eventName !== 'workflow_run' || run?.name !== PR_EVENT_WORKFLOW) {
+  if (context.eventName !== 'workflow_run' || run?.path !== PR_EVENT_PATH) {
     const { action, pull_request: pr, issue } = context.payload;
     return output(context.eventName, action ?? '', pr?.number ?? issue?.number ?? '');
   }
@@ -90,4 +92,4 @@ function apply(context, file = EVENT_FILE()) {
   return context;
 }
 
-module.exports = { load, apply, PR_EVENT_WORKFLOW, PR_ACTIONS };
+module.exports = { load, apply, PR_EVENT_WORKFLOW, PR_EVENT_PATH, PR_ACTIONS };

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { load, apply, PR_EVENT_WORKFLOW, PR_ACTIONS } = require('./pr-event.js');
+const { load, apply, PR_EVENT_WORKFLOW, PR_EVENT_PATH, PR_ACTIONS } = require('./pr-event.js');
 
 const read = (...parts) => fs.readFileSync(path.join(__dirname, '..', '..', '..', ...parts), 'utf8');
 const repo = { owner: 'fayers-ai', repo: 'prompts' };
@@ -28,7 +28,7 @@ function setup({ event, pr = {}, run = {} } = {}) {
   const context = {
     eventName: 'workflow_run',
     repo,
-    payload: { repository: { full_name: 'fayers-ai/prompts' }, workflow_run: { name: PR_EVENT_WORKFLOW, conclusion: 'success', event: 'pull_request', head_sha: HEAD.sha, head_repository: HEAD.repo, ...run } },
+    payload: { repository: { full_name: 'fayers-ai/prompts' }, workflow_run: { name: '42', path: PR_EVENT_PATH, conclusion: 'success', event: 'pull_request', head_sha: HEAD.sha, head_repository: HEAD.repo, ...run } },
   };
   const file = path.join(dir, 'pr-event.json');
   return { github, core, context, outputs, messages, calls, file, run: () => load({ github, context, core, artifact, file }) };
@@ -166,12 +166,27 @@ test('the PR event workflow records every action project automation handles and 
 test('a same-repo PR event run shares the PR number group, and a fork or review request run gets its own', () => {
   const group = read('.github', 'workflows', 'project-automation.yml').match(/^ {2}group: (.*)$/m)[1];
   const title = 'github.event.workflow_run.display_title';
-  const prEvent = "github.event.workflow_run.name == 'PR event'";
+  const prEvent = `github.event.workflow_run.path == '${PR_EVENT_PATH}'`;
   const sameRepo = `${prEvent} && github.event.workflow_run.head_repository.full_name == github.repository && !startsWith(${title}, 'review-requested-') && ${title} ||`;
   assert.ok(group.includes(sameRepo), group);
   assert.ok(group.includes(`${prEvent} && format('pr-event-{0}-{1}', github.event.workflow_run.head_repository.full_name, ${title}) ||`), group);
   assert.ok(group.indexOf(sameRepo) < group.indexOf("format('pr-event-"), group);
   assert.doesNotMatch(group, /pull_requests\[0\]/);
+});
+
+test('a PR event run is matched by its workflow path, since its name is its run-name', () => {
+  for (const file of [['.github', 'workflows', 'project-automation.yml'], ['.github', 'actions', 'pr-event', 'action.yml']]) {
+    const text = read(...file);
+    assert.doesNotMatch(text, /workflow_run\.name == 'PR event'/, file.join('/'));
+    assert.ok(text.includes(`github.event.workflow_run.path == '${PR_EVENT_PATH}'`), file.join('/'));
+  }
+  assert.ok(read('.github', 'workflows', 'pr-event.yml').includes('\nrun-name: '));
+});
+
+test('a run of another workflow named PR event passes through', async () => {
+  const { outputs, run } = setup({ run: { name: PR_EVENT_WORKFLOW, path: '.github/workflows/other.yml' } });
+  await run();
+  assert.equal(outputs.name, 'workflow_run');
 });
 
 test('no workflow or action uses pull_request_target', () => {
