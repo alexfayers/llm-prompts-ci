@@ -5,6 +5,7 @@ const { syncUnblocked, UNBLOCKED_CONTEXT } = require('../blocked/blocked.js');
 const CONFLICTS_LABEL = blockedLabel('conflicts', 'Merge conflicts with the base branch');
 const CHECKS_LABEL = blockedLabel('checks', 'A required check failed');
 const DEPENDENCIES_LABEL = blockedLabel('dependencies', 'Open dependencies');
+const STATE_LABELS = [CHECKS_LABEL, CONFLICTS_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL].map(({ name }) => name);
 const MERGEABLE_ATTEMPTS = 5;
 const MERGEABLE_DELAY_MS = 3000;
 const FAILED_CONCLUSIONS = ['failure', 'timed_out'];
@@ -50,7 +51,7 @@ async function labelConflicts({ github, removeClient = github, context, core, de
   const headSha = payload.workflow_run?.head_sha;
   const prs = payload.pull_request
     ? [payload.pull_request]
-    : (await github.paginate(github.rest.pulls.list, { ...repo, state: 'open', base: ref.replace('refs/heads/', ''), per_page: 100 })).filter((pr) => !headSha || pr.head.sha === headSha);
+    : (await github.paginate(github.rest.pulls.list, { ...repo, state: 'open', base: ref.replace('refs/heads/', ''), per_page: 100 })).filter((pr) => (!headSha || pr.head.sha === headSha) && (context.eventName !== 'schedule' || pr.labels.some(({ name }) => name === CONFLICTS_LABEL.name)));
 
   for (const listed of prs) {
     const { number } = listed;
@@ -72,10 +73,9 @@ async function labelConflicts({ github, removeClient = github, context, core, de
 
 async function clearStateLabels({ removeClient, context, core }) {
   const { number, labels } = context.payload.pull_request;
-  const state = [CHECKS_LABEL, CONFLICTS_LABEL, CHANGES_REQUESTED_LABEL, PENDING_APPROVAL_LABEL].map(({ name }) => name);
-  for (const { name } of labels.filter(({ name }) => state.includes(name))) {
+  for (const { name } of labels.filter(({ name }) => STATE_LABELS.includes(name))) {
     await removeLabel(removeClient, core, { ...context.repo, issue_number: number }, name);
   }
 }
 
-module.exports = { labelConflicts, clearStateLabels, DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock };
+module.exports = { labelConflicts, clearStateLabels, STATE_LABELS, DEPENDENCIES_LABEL, fetchPr, requiredCheckFailed, clearsBlock };

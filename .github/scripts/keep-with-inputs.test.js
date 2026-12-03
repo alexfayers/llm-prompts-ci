@@ -212,3 +212,12 @@ test('fails when a keep marker is not above an event or the concurrency block', 
 test('fails when a marked event has no on block in the template', () => {
   mergeError('on:\n  # keep\n  push:\n    a: 1\njobs:\n  automate:\n    uses: a/b.yml@v1\n', 'jobs:\n  automate:\n    uses: a/b.yml@v1\n');
 });
+
+test('drops a retired event of the target that the template lacks', () => {
+  const tmpl = workflowTemplate.replace(/ {2}pull_request_target:\n.*\n/, '');
+  for (const target of [workflowTemplate, workflowTemplate.replace('  pull_request_target:', '  # keep\n  pull_request_target:')]) {
+    const result = keepWithInputs(tmpl, target);
+    assert.doesNotMatch(result, /pull_request_target|# keep/);
+    assert.equal(result, tmpl);
+  }
+});

@@ -1,11 +1,11 @@
 name: PR automation
-description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, post the pr-template-check status, label PRs with open dependencies as blocked:dependencies, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, copy the PR-only checks and blocked labels to merge groups, remove a PR from the merge queue when it gets a blocked label, and remove the blocked:checks, blocked:conflicts, blocked:changes-requested and pending:approval labels when a PR closes.
+description: Sync a public repo's PR status onto the llm-prompts ecosystem project board, enable squash auto-merge on ready contribute PRs, apply a breaking label from the PR title or body, label PRs with requested changes as blocked:changes-requested, label PRs with merge conflicts as blocked:conflicts and failing required checks as blocked:checks, post the pr-template-check status, label PRs with open dependencies as blocked:dependencies, apply path-based area labels, request a Copilot review on PRs opened or marked ready without the review:agent label, report a codeowner-review commit status that waits for a requested Copilot review, refresh answered waits on a schedule, pass the status by review tier label (review:agent, review:owner, review:non-owner) and the owner's approval (a comment on their own PR, an approving review on another author's PR), assign the repo owner to their own review:owner PR, request the repo owner's review on another author's PR, label PRs waiting for an approval as pending:approval and request the needed owners' review, copy the PR-only checks and blocked labels to merge groups, remove a PR from the merge queue when it gets a blocked label, remove the blocked:checks, blocked:conflicts, blocked:changes-requested and pending:approval labels when a PR closes, and on a push or schedule run the closed event of a recently closed PR that missed it.
 inputs:
   automation-token:
     description: Token for enabling auto-merge, requesting Copilot reviews, removing blocked labels, removing PRs from the merge queue and the Project GraphQL status sync. Unlike github.token, it makes these changes start new workflow runs.
     required: true
   dependencies-token:
-    description: Org-wide token that searches the other repos and dispatches dependencies-recheck to them when a PR or issue closes or reopens. The dependency check uses automation-token when it is empty.
+    description: Org-wide token that searches the other repos and dispatches dependencies-recheck to them when a PR or issue closes or reopens, or a replayed closed PR kept a state label. The dependency check uses automation-token on other events or when it is empty.
     required: false
     default: ''
   github-token:
@@ -19,12 +19,25 @@ inputs:
     description: Extra owners a PR Copilot did not approve needs. Each line uses CODEOWNERS syntax. The last matching line wins. A pattern with no users clears the extra owners. The repo owner is always needed.
     required: false
     default: ''
+  event-name:
+    description: The name output of the pr-event action, which turns a PR event run into pull_request.
+    required: true
+  event-action:
+    description: The action output of the pr-event action.
+    required: true
+  pr-number:
+    description: The number output of the pr-event action.
+    required: true
+  closed-prs:
+    description: The numbers output of the closed-sweep action, the JSON list of closed PRs whose closed event to replay.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - name: Wait for a requested Copilot review
       id: wait-copilot
-      if: github.event_name == 'pull_request_target' && github.event.action == 'review_requested'
+      if: inputs.event-name == 'pull_request' && inputs.event-action == 'review_requested'
       continue-on-error: true
       uses: actions/github-script@v9
       env:
@@ -33,11 +46,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { waitForReview } = require(`${process.env.ACTION_PATH}/copilot-review.js`)
           core.setOutput('reviewed', await waitForReview({ github, context }))
 
     - name: Request a Copilot review
-      if: inputs.automation-token != '' && github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "ready_for_review"]'), github.event.action)
+      if: inputs.automation-token != '' && inputs.event-name == 'pull_request' && contains(fromJSON('["opened", "ready_for_review"]'), inputs.event-action)
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -46,15 +60,16 @@ runs:
         retry-exempt-status-codes: 400,401,403,404,409,422
         github-token: ${{ inputs.automation-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { requestReview } = require(`${process.env.ACTION_PATH}/copilot-review.js`)
           await requestReview({ github, context, core })
 
     - name: Codeowner review gate
       if: |
-        (github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "reopened", "synchronize", "ready_for_review", "converted_to_draft", "edited", "labeled", "unlabeled", "review_requested", "review_request_removed", "auto_merge_enabled"]'), github.event.action)) ||
-        (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
-        github.event_name == 'pull_request_review' ||
-        (github.event_name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name))
+        (inputs.event-name == 'pull_request' && contains(fromJSON('["opened", "reopened", "synchronize", "ready_for_review", "converted_to_draft", "edited", "labeled", "unlabeled", "review_requested", "review_request_removed", "auto_merge_enabled"]'), inputs.event-action)) ||
+        (inputs.event-name == 'issue_comment' && github.event.issue.pull_request) ||
+        inputs.event-name == 'pull_request_review' ||
+        (inputs.event-name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name))
       continue-on-error: true
       uses: actions/github-script@v9
       env:
@@ -64,11 +79,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { gate } = require(`${process.env.ACTION_PATH}/codeowner-review.js`)
           await gate({ github, context, core })
 
     - name: Refresh answered Copilot review waits
-      if: github.event_name == 'schedule'
+      if: inputs.event-name == 'schedule'
       continue-on-error: true
       uses: actions/github-script@v9
       env:
@@ -78,15 +94,15 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { recover } = require(`${process.env.ACTION_PATH}/codeowner-review.js`)
           await recover({ github, context, core })
 
     - name: Enable squash auto-merge
       if: |
         inputs.automation-token != '' &&
-        github.event_name == 'pull_request_target' &&
-        (github.event.action == 'ready_for_review' ||
-        (contains(fromJSON('["opened", "reopened"]'), github.event.action) && !github.event.pull_request.draft))
+        inputs.event-name == 'pull_request' &&
+        contains(fromJSON('["opened", "reopened", "ready_for_review"]'), inputs.event-action)
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -94,13 +110,14 @@ runs:
         retries: 3
         github-token: ${{ inputs.automation-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { enable } = require(`${process.env.ACTION_PATH}/auto-merge.js`)
           await enable({ github, context, core })
 
     - name: Label breaking PR
       if: |
-        github.event_name == 'pull_request_target' &&
-        contains(fromJSON('["opened", "reopened", "edited"]'), github.event.action)
+        inputs.event-name == 'pull_request' &&
+        contains(fromJSON('["opened", "reopened", "edited"]'), inputs.event-action)
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -108,11 +125,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { label } = require(`${process.env.ACTION_PATH}/label-pr.js`)
           await label({ github, context, core })
 
     - name: Check the PR template
-      if: ${{ !cancelled() && github.event_name == 'pull_request_target' && github.event.action != 'closed' }}
+      if: ${{ !cancelled() && inputs.event-name == 'pull_request' && inputs.event-action != 'closed' }}
       continue-on-error: true
       uses: actions/github-script@v9
       env:
@@ -121,13 +139,14 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { check } = require(`${process.env.ACTION_PATH}/../pr-template/check-pr-template.js`)
           await check({ github, context, core, status: true })
 
     - name: Label blocked PR
       if: |
-        (github.event_name == 'pull_request_target' && github.event.action != 'closed') ||
-        (github.event_name == 'workflow_run' && github.event.action == 'completed')
+        (inputs.event-name == 'pull_request' && inputs.event-action != 'closed') ||
+        (inputs.event-name == 'workflow_run' && inputs.event-action == 'completed')
       continue-on-error: true
       uses: actions/github-script@v9
       env:
@@ -137,11 +156,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { labelBlocked } = require(`${process.env.ACTION_PATH}/label-pr.js`)
           await labelBlocked({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
     - name: Copy the PR-only checks to the merge group
-      if: github.event_name == 'merge_group'
+      if: inputs.event-name == 'merge_group'
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -149,11 +169,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { passMergeGroup } = require(`${process.env.ACTION_PATH}/merge-group.js`)
           await passMergeGroup({ github, context, core })
 
     - name: Remove a blocked PR from the merge queue
-      if: inputs.automation-token != '' && github.event_name == 'pull_request_target' && github.event.action == 'labeled'
+      if: inputs.automation-token != '' && inputs.event-name == 'pull_request' && inputs.event-action == 'labeled'
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -161,14 +182,16 @@ runs:
         retries: 3
         github-token: ${{ inputs.automation-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { dequeueBlocked } = require(`${process.env.ACTION_PATH}/merge-group.js`)
           await dequeueBlocked({ github, context, core })
 
     - name: Label conflicting PR
       if: |
-        github.event_name == 'push' ||
-        (github.event_name == 'pull_request_target' && contains(fromJSON('["opened", "reopened", "synchronize", "edited"]'), github.event.action)) ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'CI')
+        inputs.event-name == 'push' ||
+        inputs.event-name == 'schedule' ||
+        (inputs.event-name == 'pull_request' && contains(fromJSON('["opened", "reopened", "synchronize", "edited"]'), inputs.event-action)) ||
+        (inputs.event-name == 'workflow_run' && github.event.workflow_run.name == 'CI')
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -177,11 +200,12 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { labelConflicts } = require(`${process.env.ACTION_PATH}/label-conflicts.js`)
           await labelConflicts({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
     - name: Clear state labels on a closed PR
-      if: github.event_name == 'pull_request_target' && github.event.action == 'closed'
+      if: inputs.event-name == 'pull_request' && inputs.event-action == 'closed'
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -190,31 +214,50 @@ runs:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { clearStateLabels } = require(`${process.env.ACTION_PATH}/label-conflicts.js`)
           await clearStateLabels({ github, removeClient: process.env.AUTOMATION_TOKEN ? getOctokit(process.env.AUTOMATION_TOKEN) : github, context, core })
 
-    - name: Check dependencies
-      if: |
-        !cancelled() &&
-        (github.event_name == 'push' ||
-        github.event_name == 'pull_request_target' ||
-        (github.event_name == 'issues' && contains(fromJSON('["closed", "reopened"]'), github.event.action)) ||
-        (github.event_name == 'repository_dispatch' && github.event.action == 'dependencies-recheck') ||
-        (github.event_name == 'workflow_run' && github.event.action == 'completed'))
+    - name: Replay missed closed events
+      if: inputs.automation-token != '' && !contains(fromJSON('["", "[]"]'), inputs.closed-prs)
       continue-on-error: true
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
-        AUTOMATION_TOKEN: ${{ inputs.dependencies-token || inputs.automation-token }}
+        AUTOMATION_TOKEN: ${{ inputs.automation-token }}
+        DEPENDENCIES_TOKEN: ${{ inputs.dependencies-token }}
+        CLOSED_PRS: ${{ inputs.closed-prs }}
+        PROJECT: ${{ inputs.project == 'true' && !github.event.repository.private }}
       with:
         retries: 3
         github-token: ${{ inputs.github-token }}
         script: |
+          const { replayClosed } = require(`${process.env.ACTION_PATH}/closed-sweep.js`)
+          await replayClosed({ github, context, core, getOctokit, automationToken: process.env.AUTOMATION_TOKEN, dependenciesToken: process.env.DEPENDENCIES_TOKEN, numbers: process.env.CLOSED_PRS, project: process.env.PROJECT === 'true' })
+
+    - name: Check dependencies
+      if: |
+        !cancelled() &&
+        (inputs.event-name == 'push' ||
+        inputs.event-name == 'pull_request' ||
+        (inputs.event-name == 'issues' && contains(fromJSON('["closed", "reopened"]'), inputs.event-action)) ||
+        (inputs.event-name == 'repository_dispatch' && inputs.event-action == 'dependencies-recheck') ||
+        (inputs.event-name == 'workflow_run' && inputs.event-action == 'completed'))
+      continue-on-error: true
+      uses: actions/github-script@v9
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        AUTOMATION_TOKEN: ${{ contains(fromJSON('["closed", "reopened"]'), inputs.event-action) && inputs.dependencies-token || inputs.automation-token }}
+      with:
+        retries: 3
+        github-token: ${{ inputs.github-token }}
+        script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { check } = require(`${process.env.ACTION_PATH}/../check-dependencies/check-dependencies.js`)
           await check({ github, context, core, getOctokit, token: process.env.AUTOMATION_TOKEN })
 
     - name: Hold auto-merge on a Copilot review without approval
-      if: inputs.automation-token != '' && (steps.wait-copilot.outputs.reviewed == 'true' || (github.event_name == 'workflow_run' && contains(fromJSON('["PR review", "Copilot"]'), github.event.workflow_run.name)))
+      if: inputs.automation-token != '' && (steps.wait-copilot.outputs.reviewed == 'true' || (inputs.event-name == 'workflow_run' && contains(fromJSON('["PR review", "Copilot"]'), github.event.workflow_run.name)))
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -222,6 +265,7 @@ runs:
         retries: 3
         github-token: ${{ inputs.automation-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { holdAutoMerge } = require(`${process.env.ACTION_PATH}/copilot-review.js`)
           await holdAutoMerge({ github, context, core })
 
@@ -230,11 +274,11 @@ runs:
         inputs.project == 'true' &&
         inputs.automation-token != '' &&
         !github.event.repository.private &&
-        (github.event_name == 'schedule' ||
-        github.event_name == 'issues' ||
-        (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
-        github.event_name == 'pull_request_target' ||
-        (github.event_name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name)))
+        (inputs.event-name == 'schedule' ||
+        inputs.event-name == 'issues' ||
+        (inputs.event-name == 'issue_comment' && github.event.issue.pull_request) ||
+        inputs.event-name == 'pull_request' ||
+        (inputs.event-name == 'workflow_run' && contains(fromJSON('["CI", "PR review", "Copilot"]'), github.event.workflow_run.name)))
       uses: actions/github-script@v9
       env:
         ACTION_PATH: ${{ github.action_path }}
@@ -242,14 +286,16 @@ runs:
         retries: 3
         github-token: ${{ inputs.automation-token }}
         script: |
+          require(`${process.env.ACTION_PATH}/../pr-event/pr-event.js`).apply(context)
           const { sync } = require(`${process.env.ACTION_PATH}/sync-project-status.js`)
           await sync({ github, context, core })
 
     - name: Label PR by area
-      if: github.event_name == 'pull_request_target'
+      if: inputs.event-name == 'pull_request'
       uses: actions/labeler@v7
       with:
         repo-token: ${{ inputs.github-token }}
+        pr-number: ${{ inputs.pr-number }}
         sync-labels: true
 
     - name: Fail on an empty automation token
