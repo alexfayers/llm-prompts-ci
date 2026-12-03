@@ -1,0 +1,39 @@
+name: Repo settings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/repo-settings.json
+      - .github/repos.json
+      - .github/scripts/repo-settings.js
+      - .github/workflows/repo-settings.yml
+  schedule:
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  repo-settings:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: repos
+        run: echo "repos=$(jq -r '[.repos[].repo, .ci] | join(",")' .github/repos.json)" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: fayers-ai/ci/.github/actions/app-token@main
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          fallback-client-id: ${{ secrets.RELEASER_CLIENT_ID }}
+          fallback-private-key: ${{ secrets.RELEASER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.repos.outputs.repos }}
+      - run: node .github/scripts/repo-settings.js --check
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
