@@ -20,7 +20,6 @@
   { "from": ".github/workflows/pr-review-relay.yml", "to": ".github/workflows/pr-review.yml", "replace": { "uses: ./.github/workflows/pr-review.yml": "uses: {owner}/{ci}/.github/workflows/pr-review.yml@main" } },
   { "from": "templates/workflows/hide-outdated-copilot-reviews.yml", "to": ".github/workflows/hide-outdated-copilot-reviews.yml", "replace": { "__CI__": "{owner}/{ci}" } },
   { "from": "templates/workflows/size-comment.yml", "to": ".github/workflows/size-comment.yml", "replace": { "__CI__": "{owner}/{ci}" } },
-  { "from": "templates/workflows/review-instructions-parity.yml", "to": ".github/workflows/review-instructions-parity.yml", "replace": { "__CI__": "{owner}/{ci}" } },
   {
     "from": ".github/workflows/project-automation.yml",
     "replace": { "uses: ./.github/workflows/pr-automation.yml": "uses: {owner}/{ci}/.github/workflows/pr-automation.yml@main" },

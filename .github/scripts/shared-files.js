@@ -1,12 +1,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { keepWithInputs } = require('./keep-with-inputs.js');
+const { copilotSetupSteps, ignoreDeps } = require('./copilot-setup-steps.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const readOwn = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 function renderFiles(repo) {
-  const { owner, ci, repos } = JSON.parse(readOwn('.github/repos.json'));
+  const registry = JSON.parse(readOwn('.github/repos.json'));
+  const { owner, ci, repos } = registry;
   const { id, package: pkg, 'paths-dir': pathsDir } = repos.find((entry) => entry.repo === repo) ?? {};
   const values = { id, repo, owner, ci, package: pkg, 'paths-dir': pathsDir, 'paths-package': pathsDir?.replace(/^src\//, '').replaceAll('/', '.') };
   const placeholders = (text) => [...text.matchAll(/\{([\w-]+)\}/g)].map(([, key]) => key);
@@ -17,7 +19,8 @@ function renderFiles(repo) {
       to: fill(to),
       content: Object.entries(replace).reduce((text, [old, value]) => text.replaceAll(old, fill(value)), readOwn(from)),
       keepCallerInputs,
-    }));
+    }))
+    .concat({ to: '.github/workflows/copilot-setup-steps.yml', content: copilotSetupSteps(readOwn('templates/copilot-setup-steps.yml'), registry, repo), keepCallerInputs: false });
 }
 
 function sync(target, repo) {
@@ -26,6 +29,8 @@ function sync(target, repo) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, keepCallerInputs && fs.existsSync(file) ? keepWithInputs(content, fs.readFileSync(file, 'utf8')) : content);
   }
+  const gitignore = path.join(target, '.gitignore');
+  fs.writeFileSync(gitignore, ignoreDeps(fs.existsSync(gitignore) ? fs.readFileSync(gitignore, 'utf8') : ''));
 }
 
 if (require.main === module) {

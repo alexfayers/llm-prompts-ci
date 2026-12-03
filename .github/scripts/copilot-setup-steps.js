@@ -1,6 +1,3 @@
-const fs = require('node:fs');
-const path = require('node:path');
-
 const DEPS_DIR = '.deps/';
 
 function copilotSetupSteps(template, { repos }, target) {
@@ -22,14 +19,6 @@ function ignoreDeps(gitignore) {
     return gitignore;
   }
   return `${gitignore}${gitignore && !gitignore.endsWith('\n') ? '\n' : ''}${DEPS_DIR}\n`;
-}
-
-if (require.main === module) {
-  const [templatePath, reposPath, target, targetDir] = process.argv.slice(2);
-  const workflow = copilotSetupSteps(fs.readFileSync(templatePath, 'utf8'), JSON.parse(fs.readFileSync(reposPath, 'utf8')), target);
-  fs.writeFileSync(path.join(targetDir, '.github', 'workflows', 'copilot-setup-steps.yml'), workflow);
-  const gitignorePath = path.join(targetDir, '.gitignore');
-  fs.writeFileSync(gitignorePath, ignoreDeps(fs.existsSync(gitignorePath) ? fs.readFileSync(gitignorePath, 'utf8') : ''));
 }
 
 module.exports = { copilotSetupSteps, ignoreDeps };
