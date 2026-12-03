@@ -95,7 +95,7 @@ const MARKER = '<!-- pr-yappy-check -->\n';
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 
-async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError, status }) {
+async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBody = body, labels = [], comments = [], user, core = {}, repo = 'r', copies = {}, headError, status, head = {} }) {
   const calls = [];
   const rendered = new Map(renderFiles(repo).map(({ to, content }) => [to, content]));
   const record = (name, key) => async (args) => calls.push([name, args[key]]);
@@ -120,7 +120,7 @@ async function runCheck({ files, body = '## What\n\nA.\n\n## Why\n\nB.', staleBo
       },
     },
   };
-  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha' } };
+  const pull_request = { number: 7, labels: labels.map((name) => ({ name })), body: staleBody, user, head: { sha: 'head-sha', ref: 'feature', repo: { full_name: `o/${repo}` }, ...head } };
   await check({ github, context: { repo: { owner: 'o', repo }, payload: { pull_request } }, core, status });
   return calls;
 }
@@ -207,12 +207,32 @@ test('check passes a bot PR whose body ignores the template', async () => {
   assert.deepEqual(calls, []);
 });
 
-test('check skips the parity check on a bot PR with drifted copies', async () => {
+test('check fails a bot PR that changes a synced file to a drifted copy', async () => {
   const failures = [];
-  const copies = { '.github/pr-body.json': null, '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' };
-  const calls = await runCheck({ files: [], user: { type: 'Bot' }, copies, core: { setFailed: (message) => failures.push(message) } });
+  const copies = { '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' };
+  await runCheck({ files: [{ filename: '.github/PULL_REQUEST_TEMPLATE.md' }], body: 'Update dependency', user: { type: 'Bot' }, copies, core: { setFailed: (message) => failures.push(message) } });
 
-  assert.deepEqual([calls, failures], [[], []]);
+  assert.deepEqual(failures.length, 1);
+  assert.match(failures[0], /PULL_REQUEST_TEMPLATE\.md" does not match/);
+  assert.doesNotMatch(failures[0], /## What/);
+});
+
+for (const ref of ['bot/shared-files', 'release-please--branches--main']) {
+  test(`check skips the parity check on a same-repo ${ref} PR with drifted copies`, async () => {
+    const failures = [];
+    const copies = { '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' };
+    const calls = await runCheck({ files: [{ filename: '.github/PULL_REQUEST_TEMPLATE.md' }], user: { type: 'Bot' }, copies, head: { ref }, core: { setFailed: (message) => failures.push(message) } });
+
+    assert.deepEqual([calls, failures], [[], []]);
+  });
+}
+
+test('check runs the parity check on a fork PR named like the sync branch', async () => {
+  const failures = [];
+  const copies = { '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' };
+  await runCheck({ files: [{ filename: '.github/PULL_REQUEST_TEMPLATE.md' }], user: { type: 'Bot' }, copies, head: { ref: 'bot/shared-files', repo: { full_name: 'fork/r' } }, core: { setFailed: (message) => failures.push(message) } });
+
+  assert.equal(failures.length, 1);
 });
 
 test('check fails a human PR with a blank body', async () => {
@@ -233,6 +253,9 @@ test('check with status posts a pr-template-check status instead of failing the 
   assert.deepEqual(await runCheck({ files: [], status: true, core }), [status('success')]);
   assert.deepEqual(await runCheck({ files: [], body: 'Update dependency', user: { type: 'Bot' }, status: true, core }), [status('success')]);
   assert.deepEqual((await runCheck({ files: [], body: '', status: true, core })).filter(([name]) => name === 'status'), [status('failure')]);
+  const drifted = { files: [{ filename: '.github/PULL_REQUEST_TEMPLATE.md' }], user: { type: 'Bot' }, copies: { '.github/PULL_REQUEST_TEMPLATE.md': 'drifted' }, status: true, core };
+  assert.deepEqual((await runCheck(drifted)).filter(([name]) => name === 'status'), [status('failure')]);
+  assert.deepEqual(await runCheck({ ...drifted, head: { ref: 'bot/shared-files', repo: null } }).then((calls) => calls.filter(([name]) => name === 'status')), [status('failure')]);
   assert.deepEqual(failures, []);
 });
 

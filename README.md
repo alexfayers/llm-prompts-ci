@@ -12,6 +12,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 ## Renovate
 
 - Set `renovate.json` to extend the shared preset `default.json` with `"extends": ["github>fayers-ai/ci"]`. Add only the repo's own settings.
+- The preset skips every file the sync writes, since `pr-template-check` fails a PR that changes one. Renovate updates them in this repo, and the sync copies them.
 
 ## Blocked PRs
 
@@ -52,7 +53,7 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## PR template
 
-- The shared `project-automation.yml` sets the `pr-template-check` commit status. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs are exempt.
+- The shared `project-automation.yml` sets the `pr-template-check` commit status. It fails when the PR body is missing, has an empty `## What` or `## Why` section, or keeps a `<!--` placeholder comment. Bot PRs skip the body check. Bot PRs from this repo's `bot/shared-files` and release branches also skip the synced file check.
 - It also fails when the PR's copy of a file in `.github/shared-files.json` differs from the copy the sync writes for that repo. It skips a file that the PR does not have, unless the PR deletes it.
 
 ## Repo refs

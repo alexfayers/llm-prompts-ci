@@ -38,7 +38,37 @@
     },
     {
       "matchFileNames": [
-        ".node-version"
+        ".github/AGENTS.shared.md",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/instructions/prompts.instructions.md",
+        ".github/instructions/python.instructions.md",
+        ".github/instructions/review.instructions.md",
+        ".github/instructions/typescript.instructions.md",
+        ".github/pr-body.json",
+        ".github/review.json",
+        ".github/scripts/pr-body.js",
+        ".github/scripts/upgrade-smoke-hooks.sh",
+        ".github/workflows/copilot-setup-steps.yml",
+        ".github/workflows/hide-outdated-copilot-reviews.yml",
+        ".github/workflows/pr-event.yml",
+        ".github/workflows/pr-review.yml",
+        ".github/workflows/project-automation.yml",
+        ".github/workflows/size-comment.yml",
+        ".node-version",
+        "release-please-config.json",
+        "src/cline_hooks/state/names.py",
+        "src/cline_hooks/state/path_migration.py",
+        "src/cline_hooks/state/repos.json",
+        "src/cline_hooks/state/tool_paths.py",
+        "src/llm_prompts/names.py",
+        "src/llm_prompts/path_migration.py",
+        "src/llm_prompts/repos.json",
+        "src/llm_prompts/tool_paths.py",
+        "src/mcp_memory/names.py",
+        "src/mcp_memory/path_migration.py",
+        "src/mcp_memory/repos.json",
+        "src/mcp_memory/tool_paths.py",
+        "tests/test_path_migration.py"
       ],
       "enabled": false
     }

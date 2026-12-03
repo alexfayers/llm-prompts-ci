@@ -8,6 +8,8 @@ const { keepWithInputs } = require('../../scripts/keep-with-inputs.js');
 const STATUS_CONTEXT = 'pr-template-check';
 const MARKER = `<!-- ${STATUS_CONTEXT} -->`;
 const YAPPY_MARKER = '<!-- pr-yappy-check -->';
+const { SHARED_FILES_BRANCH, RELEASE_BRANCH } = require('../../scripts/constants.js');
+const SKIPPED_BRANCHES = new Set([SHARED_FILES_BRANCH, RELEASE_BRANCH]);
 const { ci: CANONICAL_REPO } = require('../../repos.json');
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-]tests?\.[^/]+$/;
@@ -136,14 +138,16 @@ async function run({ github, context, core, status }) {
       core.warning(`Yappy check skipped: ${error.message}`);
     }
   }
-  if (!pr || pr.user?.type === 'Bot') {
+  const bot = pr?.user?.type === 'Bot';
+  const syncOrRelease = bot && SKIPPED_BRANCHES.has(pr.head.ref) && pr.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
+  if (!pr || syncOrRelease) {
     if (pr && status) await report('success', 'Bot PRs skip the template check');
     return;
   }
 
   const templateSections = parseTemplateSections(fs.readFileSync(path.join(CANONICAL_ROOT, '.github', 'PULL_REQUEST_TEMPLATE.md'), 'utf8'));
   const issues = [
-    ...findBodyIssues(templateSections, body),
+    ...(bot ? [] : findBodyIssues(templateSections, body)),
     ...(await findSharedFileIssues(github, context, files)),
   ];
 
@@ -165,7 +169,7 @@ async function run({ github, context, core, status }) {
   if (existing) {
     await upsertStickyComment(github, context, MARKER, 'PR template check passed.', existing);
   }
-  if (status) await report('success', 'The PR body follows the template');
+  if (status) await report('success', bot ? 'The synced files match' : 'The PR body follows the template');
 }
 
 module.exports = { check };

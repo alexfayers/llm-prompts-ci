@@ -7,7 +7,7 @@
   },
   "packageRules": [
     {
-      "matchFileNames": [".node-version"],
+      "matchFileNames": ["**"],
       "enabled": true
     }
   ],

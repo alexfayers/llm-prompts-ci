@@ -131,6 +131,15 @@ test('every unreviewed Renovate group in default.json has a safe branch in const
   for (const slug of slugs) assert.ok(constants.RENOVATE_SAFE_BRANCHES.includes(slug), slug);
 });
 
+test('the Renovate preset skips every file the sync writes, and this repo updates them all', () => {
+  const { renderFiles } = require('./shared-files.js');
+  const { repos } = require('../repos.json');
+  const disabled = JSON.parse(read('default.json')).packageRules.find((rule) => rule.enabled === false).matchFileNames;
+  const synced = new Set(repos.flatMap(({ repo }) => renderFiles(repo).map(({ to }) => to)));
+  assert.deepStrictEqual(disabled, [...synced].sort());
+  assert.deepStrictEqual(JSON.parse(read('renovate.json')).packageRules.find((rule) => rule.enabled === true).matchFileNames, ['**']);
+});
+
 test('hide-outdated-copilot-reviews.yml names the Copilot reviewer without a download', () => {
   const hide = read('.github', 'workflows', 'hide-outdated-copilot-reviews.yml');
   assert.match(hide, new RegExp(`^ {10}AUTHOR: ${constants.COPILOT_REVIEWER.replace(/[[\]]/g, '\\$&')}$`, 'm'));
