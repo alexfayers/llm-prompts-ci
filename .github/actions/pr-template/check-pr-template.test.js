@@ -247,12 +247,6 @@ test('check with status posts an error status when the check cannot run', async 
   assert.deepEqual(calls, [['pr-template-check', 'error']]);
 });
 
-test('the workflow checks caller PRs with the trusted job', () => {
-  const workflow = fs.readFileSync(path.join(__dirname, '../../workflows/pr-template.yml'), 'utf8');
-  assert.match(workflow, /^on:\n  workflow_call:\n\n/m);
-  assert.ok(workflow.includes(`      - uses: actions/checkout@v7\n      - uses: ${OWNER}/${CI}/.github/actions/pr-template@main\n`));
-});
-
 test('check validates the live PR body, not the event payload body', async () => {
   const failures = [];
   const calls = await runCheck({ files: [], body: '## What\n\nA.', staleBody: '## What\n\nA.\n\n## Why\n\nB.', core: { setFailed: (message) => failures.push(message) } });

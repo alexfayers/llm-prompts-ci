@@ -95,7 +95,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 ## PR template
 
-- The `automate` job sets the `pr-template-check` commit status with `github.token` on every PR event except `closed`, so the latest run in the PR's concurrency group sets it on the head. Bot PRs pass. When the check cannot run, the status is error. Callers may still run `pr-template.yml` with `workflow_call`. It fails on a missing PR body.
+- The `automate` job sets the `pr-template-check` commit status with `github.token` on every PR event except `closed`, so the latest run in the PR's concurrency group sets it on the head. Bot PRs pass. When the check cannot run, the status is error.
 - `blocked:checks` follows failing required check runs and required commit statuses, except `unblocked`.
 
 ## Upgrade smoke
