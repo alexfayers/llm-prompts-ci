@@ -24,6 +24,7 @@ on:
       - .github/workflows/pr-review-relay.yml
       - templates/workflows/hide-outdated-copilot-reviews.yml
       - templates/workflows/size-comment.yml
+      - templates/workflows/review-instructions-parity.yml
       - .github/workflows/project-automation.yml
       - templates/copilot-setup-steps.yml
       - .github/scripts/copilot-setup-steps.js

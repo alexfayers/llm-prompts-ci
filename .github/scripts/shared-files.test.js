@@ -32,7 +32,7 @@ test('sync writes the caller stubs that call the ci workflows of the same name',
   t.after(() => fs.rmSync(target, { recursive: true }));
   const { owner, ci } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
   sync(target, 'memory');
-  for (const name of ['pr-review', 'hide-outdated-copilot-reviews', 'size-comment']) {
+  for (const name of ['pr-review', 'hide-outdated-copilot-reviews', 'size-comment', 'review-instructions-parity']) {
     const stub = fs.readFileSync(path.join(target, '.github', 'workflows', `${name}.yml`), 'utf8');
     assert.ok(stub.includes(`    uses: ${owner}/${ci}/.github/workflows/${name}.yml@main\n`), name);
   }
