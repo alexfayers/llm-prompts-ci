@@ -38,12 +38,11 @@ test('sync-shared-files.yml rewrites repo refs from the old repos.json copy befo
   assert.ok(sync.includes('      - .github/scripts/repo-refs.js\n'));
 });
 
-test('sync-shared-files.yml writes the Copilot setup steps and ignores their checkouts', () => {
+test('sync-shared-files.yml runs when the Copilot setup steps change', () => {
   const sync = read('.github', 'workflows', 'sync-shared-files.yml');
   for (const file of ['templates/copilot-setup-steps.yml', '.github/scripts/copilot-setup-steps.js']) {
     assert.ok(sync.includes(`      - ${file}\n`), file);
   }
-  assert.ok(sync.includes('run: node .github/scripts/copilot-setup-steps.js templates/copilot-setup-steps.yml .github/repos.json "$REPO" target\n'));
 });
 
 test('paths-parity.yml compares the modules the sync copies', () => {

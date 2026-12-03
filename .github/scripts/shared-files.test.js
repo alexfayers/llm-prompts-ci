@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { sync } = require('./shared-files.js');
+const { renderFiles, sync } = require('./shared-files.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -32,7 +32,7 @@ test('sync writes the caller stubs that call the ci workflows of the same name',
   t.after(() => fs.rmSync(target, { recursive: true }));
   const { owner, ci } = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'repos.json'), 'utf8'));
   sync(target, 'memory');
-  for (const name of ['pr-review', 'hide-outdated-copilot-reviews', 'size-comment', 'review-instructions-parity']) {
+  for (const name of ['pr-review', 'hide-outdated-copilot-reviews', 'size-comment']) {
     const stub = fs.readFileSync(path.join(target, '.github', 'workflows', `${name}.yml`), 'utf8');
     assert.ok(stub.includes(`    uses: ${owner}/${ci}/.github/workflows/${name}.yml@main\n`), name);
   }
@@ -60,4 +60,15 @@ test("the synced names module gives each tool's repo, package and command, and t
     MEMORY: { repo: 'memory-x', package: 'mcp-memory', command: 'mcp-memory' },
     OWN: { repo: 'hooks-x', package: 'cline-hooks', command: 'cline-hook' },
   });
+});
+
+test('the shared files include the Copilot setup steps, and sync ignores their checkouts', (t) => {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-files-'));
+  t.after(() => fs.rmSync(target, { recursive: true }));
+  const copilot = renderFiles('memory').find(({ to }) => to === '.github/workflows/copilot-setup-steps.yml');
+  assert.ok(copilot?.content.includes('          repository: ${{ github.repository_owner }}/hooks\n'));
+  assert.ok(!copilot.content.includes('/memory\n'));
+  sync(target, 'memory');
+  assert.strictEqual(fs.readFileSync(path.join(target, '.github', 'workflows', 'copilot-setup-steps.yml'), 'utf8'), copilot.content);
+  assert.match(fs.readFileSync(path.join(target, '.gitignore'), 'utf8'), /^\.deps\/$/m);
 });
