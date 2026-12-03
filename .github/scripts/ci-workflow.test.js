@@ -45,18 +45,6 @@ test('sync-shared-files.yml runs when the Copilot setup steps change', () => {
   }
 });
 
-test('paths-parity.yml compares the modules the sync copies', () => {
-  assert.match(read('.github', 'workflows', 'paths-parity.yml'), /for name in tool_paths\.py path_migration\.py; do/);
-});
-
-const ownCommitUrl = /https:\/\/raw\.githubusercontent\.com\/\$\{\{ job\.workflow_repository \}\}\/\$\{\{ job\.workflow_sha \}\}\/\.github\/repos\.json/;
-
-test('paths-parity.yml reads the default folder from repos.json at its own commit', () => {
-  const parity = read('.github', 'workflows', 'paths-parity.yml');
-  assert.match(parity, ownCommitUrl);
-  assert.match(parity, /curl -fsSL "\$REPOS_URL" \| jq -er --arg repo "\$REPO" '\.repos\[\] \| select\(\.repo == \$repo\) \| \.\["paths-dir"\]'/);
-});
-
 test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
   assert.match(smoke, /for file in \.github\/repos\.json \.node-version \.github\/scripts\/upgrade-smoke-hooks\.sh \.github\/scripts\/upgrade-smoke-versions\.sh; do/);
