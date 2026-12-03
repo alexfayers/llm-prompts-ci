@@ -14,7 +14,7 @@ on:
 
 jobs:
   parity:
-    if: github.head_ref != 'release-please--branches--main'
+    if: github.head_ref != 'release-please--branches--main' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,7 +30,7 @@ jobs:
           REPO: ${{ github.event.repository.name }}
           REPOS_URL: https://raw.githubusercontent.com/${{ job.workflow_repository }}/${{ job.workflow_sha }}/.github/repos.json
         run: |
-          if [ "$HEAD_REF" = bot/shared-files ]; then
+          if [ "$HEAD_REF" = bot/shared-files ] && [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
             echo "Bot PR that syncs the copy: skipping"
             exit 0
           fi
