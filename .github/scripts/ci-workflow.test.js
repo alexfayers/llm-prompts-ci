@@ -56,12 +56,14 @@ test('upgrade-smoke.yml reads repos.json and .node-version at its own commit', (
   assert.match(smoke, /jq -r '\.repos\[\] \| "\\\(\.package\) \\\(\.repo\)"' "\$RUNNER_TEMP\/repos\.json"/);
 });
 
-test('upgrade-smoke.yml runs the Ubuntu steps on macOS only in the merge queue run of the release PR, under the same check names', () => {
+test('upgrade-smoke.yml runs the Ubuntu steps on macOS only for the release merge group or a PR that changes the macOS tests, under the same check names', () => {
   const smoke = read('.github', 'workflows', 'upgrade-smoke.yml');
   assert.match(smoke, /^ {2}upgrade-smoke:\n {4}name: upgrade-smoke \(ubuntu-latest\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 30\n {4}permissions: &permissions\n[\s\S]*\n {4}env: &env\n[\s\S]*\n {4}steps: &steps\n/m);
-  assert.match(smoke, /^ {2}release-check:\n {4}if: github\.event_name == 'merge_group'\n/m);
+  assert.match(smoke, /^ {2}macos-check:\n {4}if: contains\(fromJSON\('\["merge_group", "pull_request"\]'\), github\.event_name\)\n/m);
   assert.ok(smoke.includes(`git log --format=%s "$BASE_SHA..$HEAD_SHA" | grep -q '^chore(main): release'`));
-  assert.match(smoke, /^ {2}upgrade-smoke-macos:\n {4}name: upgrade-smoke \(macos-latest\)\n {4}needs: release-check\n {4}if: needs\.release-check\.outputs\.release == 'true'\n {4}runs-on: macos-latest\n {4}timeout-minutes: 30\n {4}permissions: \*permissions\n {4}env: \*env\n {4}steps: \*steps\n$/m);
+  assert.ok(smoke.includes(`git diff -U0 "$BASE_SHA...$HEAD_SHA" -- "$CALLER" | grep -q '^[-+].*macos-test:'`));
+  assert.ok(smoke.includes(`git diff -U0 "$BASE_SHA...$HEAD_SHA" -- justfile | grep -Eq "^[-+]\${recipe}[ :]"`));
+  assert.match(smoke, /^ {2}upgrade-smoke-macos:\n {4}name: upgrade-smoke \(macos-latest\)\n {4}needs: macos-check\n {4}if: needs\.macos-check\.outputs\.run == 'true'\n {4}runs-on: macos-latest\n {4}timeout-minutes: 30\n {4}permissions: \*permissions\n {4}env: \*env\n {4}steps: \*steps\n$/m);
 });
 
 test('upgrade-smoke.yml runs the macos-test recipes only on macOS, before the smoke steps', () => {
