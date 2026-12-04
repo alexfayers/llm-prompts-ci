@@ -109,7 +109,7 @@ node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/script
 
 - Callers run `upgrade-smoke.yml` with `workflow_call`.
 - Job `upgrade-smoke` runs on Ubuntu. Job `upgrade-smoke-macos` runs the same steps through YAML anchors on macOS, only in a merge group that holds the release PR. Job `release-check` runs on `merge_group` events and finds a commit between the group's base and head whose subject starts with `chore(main): release`. On other events it is skipped, so its required check `upgrade-smoke (macos-latest)` passes. Each job times out after 30 minutes.
-- With the `macos-test` input, the macOS job runs the `setup` action and then those just recipes before the smoke steps. The smoke steps then use the Node version of the ci repo's `.node-version`.
+- With the `macos-test` input, the macOS job runs the `setup` action and then each of those just recipes in its own `just` call before the smoke steps. The smoke steps then use the Node version of the ci repo's `.node-version`.
 - HOME, the XDG folders and `LLM_PROMPTS_HOME` point at a temporary folder.
 - Shims make `sudo`, `systemctl` and `launchctl` fail, so `mcp-memory setup-service` installs no system service. The shims stay on PATH for the caller's recipes.
 - The shims are a shortcut. Replace them with `MCP_MEMORY_NO_SERVICE=1` once fayers-ai/memory#260 is in the latest release.
