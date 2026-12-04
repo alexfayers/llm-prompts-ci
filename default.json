@@ -57,18 +57,15 @@
         ".node-version",
         "release-please-config.json",
         "src/cline_hooks/state/names.py",
-        "src/cline_hooks/state/path_migration.py",
         "src/cline_hooks/state/repos.json",
         "src/cline_hooks/state/tool_paths.py",
         "src/llm_prompts/names.py",
-        "src/llm_prompts/path_migration.py",
         "src/llm_prompts/repos.json",
         "src/llm_prompts/tool_paths.py",
         "src/mcp_memory/names.py",
-        "src/mcp_memory/path_migration.py",
         "src/mcp_memory/repos.json",
         "src/mcp_memory/tool_paths.py",
-        "tests/test_path_migration.py"
+        "tests/test_shared_tool_paths.py"
       ],
       "enabled": false
     }

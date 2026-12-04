@@ -18,9 +18,8 @@ on:
       - .github/workflows/pr-event.yml
       - templates/release-please-config.json
       - templates/paths/tool_paths.py
-      - templates/paths/path_migration.py
       - templates/paths/names.py
-      - templates/paths/tests/test_path_migration.py
+      - templates/paths/tests/test_shared_tool_paths.py
       - .github/workflows/pr-review-relay.yml
       - templates/workflows/hide-outdated-copilot-reviews.yml
       - templates/workflows/size-comment.yml
