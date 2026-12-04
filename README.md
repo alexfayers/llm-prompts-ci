@@ -50,6 +50,8 @@ Rules for agents that change this repo are in `AGENTS.md`.
 - On a merge group, automation copies the PR head state of each required `pr-template-check`, `check-dependencies` and `codeowner-review` check to the group commit. A check with no state on the PR head is failure. It sets `up-to-date` to success when it is still required, and `unblocked` to failure when the PR has a blocked label.
 - The copied states are read once, when the group starts. A later change on the PR head does not update the group.
 - A PR that gets a blocked label while in the merge queue is removed from it, also when automation adds the label.
+- A release PR (`autorelease: pending`) without a blocked label that leaves the merge queue on failed or timed-out checks gets the `autorelease: requeued` label and auto-merge back on once per head commit. After that, automation opens or comments on the `Release PR left the merge queue` issue.
+- Every 15 minutes, automation opens or comments on the `Auto-merge PR is missing a required status` issue for each required status an auto-merge PR head has lacked for over an hour.
 
 ## PR template
 
@@ -66,5 +68,5 @@ Rules for agents that change this repo are in `AGENTS.md`.
 
 ## Upgrade smoke
 
-- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu, and on macOS only in a merge group that holds the release PR. Set input `repo` to an `id` or `package` in `.github/repos.json`. Set input `macos-test` to the just recipes to run on macOS first, such as `test test-ts`.
+- Callers run `upgrade-smoke.yml` with `workflow_call`. It checks that the latest releases upgrade to the PR head, on Ubuntu, and on macOS only in a merge group that holds the release PR or on a PR that changes the caller's `macos-test:` line or the header line of one of those recipes. A change to only a recipe's body does not run macOS. Set input `repo` to an `id` or `package` in `.github/repos.json`. Set input `macos-test` to the just recipes to run on macOS first, such as `test test-ts`.
 - The calling repo's justfile must have `upgrade-seed` and `upgrade-smoke` recipes. A recipe that needs `sudo` fails.
