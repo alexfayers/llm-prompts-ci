@@ -69,6 +69,7 @@ test('upgrade-smoke.yml runs the macos-test recipes only on macOS, before the sm
   const run = smoke.indexOf("      - name: Run the macOS tests\n        if: runner.os == 'macOS' && inputs.macos-test != ''\n");
   assert.ok(smoke.includes("      - if: runner.os == 'macOS' && inputs.macos-test != ''\n        uses: fayers-ai/ci/.github/actions/setup@main\n"));
   assert.ok(run > 0 && run < smoke.indexOf('      - name: Use a temporary home'));
+  assert.ok(smoke.includes('        run: |\n          read -ra recipes <<< "$RECIPES"\n          for recipe in "${recipes[@]}"; do\n            just "$recipe"\n          done\n', run));
 });
 
 test('upgrade-smoke.yml reads the llm-prompts repo from repos.json', () => {

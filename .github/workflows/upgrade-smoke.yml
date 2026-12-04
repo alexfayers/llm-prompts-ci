@@ -59,7 +59,9 @@ jobs:
           RECIPES: ${{ inputs.macos-test }}
         run: |
           read -ra recipes <<< "$RECIPES"
-          just "${recipes[@]}"
+          for recipe in "${recipes[@]}"; do
+            just "$recipe"
+          done
 
       - if: runner.os != 'macOS' || inputs.macos-test == ''
         uses: astral-sh/setup-uv@v10.4.0
