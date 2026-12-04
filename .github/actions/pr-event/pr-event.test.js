@@ -57,11 +57,18 @@ test('only the allowed fields of the record reach the payload', async () => {
   assert.equal(payload.label, undefined);
 });
 
+test('a dequeued record keeps its reason', async () => {
+  const s = setup({ event: { number: 7, action: 'dequeued', reason: 'failed_checks', label: null } });
+  await s.run();
+  assert.equal(saved(s.file).payload.reason, 'failed_checks');
+});
+
 for (const [name, event] of [
   ['a number that is not a positive integer', { number: '7', action: 'opened' }],
   ['an unknown action', { number: 7, action: 'deleted' }],
   ['a label without a string name', { number: 7, action: 'labeled', label: { name: 3 } }],
   ['a reviewer without a string login', { number: 7, action: 'review_requested', requested_reviewer: { login: {} } }],
+  ['a reason that is not a word', { number: 7, action: 'dequeued', reason: 'manual; rm' }],
   ['broken JSON', '{'],
 ]) {
   test(`a record with ${name} fails the step`, async () => {

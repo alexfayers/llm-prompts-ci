@@ -23,4 +23,4 @@ async function enable({ github, context, core }) {
   }
 }
 
-module.exports = { isContributeBranch, enable };
+module.exports = { isContributeBranch, enable, ENABLE_AUTO_MERGE };

@@ -6,6 +6,7 @@ const PR_EVENT_WORKFLOW = 'PR event';
 const PR_EVENT_PATH = '.github/workflows/pr-event.yml';
 const PR_ACTIONS = ['opened', 'reopened', 'ready_for_review', 'converted_to_draft', 'edited', 'closed', 'synchronize', 'labeled', 'unlabeled', 'auto_merge_enabled', 'auto_merge_disabled', 'enqueued', 'dequeued', 'review_requested', 'review_request_removed'];
 const RECORD_FIELDS = { label: ['name'], requested_reviewer: ['login', 'type'], requested_team: ['slug'] };
+const REASON = /^[A-Za-z_]{1,40}$/;
 const EVENT_FILE = () => path.join(process.env.RUNNER_TEMP ?? '', 'pr-event.json');
 
 class InvalidRecord extends Error {}
@@ -28,7 +29,8 @@ function parse(text) {
   }
   if (!Number.isSafeInteger(record?.number) || record.number <= 0) throw new InvalidRecord('number is not a positive integer');
   if (!PR_ACTIONS.includes(record.action)) throw new InvalidRecord(`action ${JSON.stringify(record.action)} is not a PR event action`);
-  return { number: record.number, action: record.action, ...Object.fromEntries(Object.keys(RECORD_FIELDS).map((key) => [key, pick(record, key)]).filter(([, value]) => value)) };
+  if (record.reason != null && !REASON.test(record.reason)) throw new InvalidRecord('reason is not a word');
+  return { number: record.number, action: record.action, ...(record.reason && { reason: record.reason }), ...Object.fromEntries(Object.keys(RECORD_FIELDS).map((key) => [key, pick(record, key)]).filter(([, value]) => value)) };
 }
 
 /** Why the live PR does not fit the record, or an empty string when it does. */
