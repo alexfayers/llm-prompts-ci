@@ -18,8 +18,12 @@ function setup({ event, pr = {}, run = {} } = {}) {
   const messages = [];
   const fetched = { number: 7, state: 'open', draft: false, head: HEAD, labels: [{ name: 'review:agent' }], ...pr };
   const calls = [];
-  const github = { rest: { pulls: { get: async (args) => (calls.push(args), { data: fetched }) } } };
-  if (pr === null) github.rest.pulls.get = async (args) => (calls.push(args), Promise.reject(Object.assign(new Error('Not Found'), { status: 404 })));
+  const get = async (args) => {
+    calls.push(args);
+    if (pr === null) throw Object.assign(new Error('Not Found'), { status: 404 });
+    return { data: fetched };
+  };
+  const github = { rest: { pulls: { get } } };
   const core = {
     setOutput: (key, value) => (outputs[key] = value),
     info: (message) => messages.push(message),

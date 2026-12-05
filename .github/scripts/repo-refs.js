@@ -3,7 +3,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BEFORE = '(?<![\\w.-])';
 const AFTER = '(?![\\w-]|\\.(?!git\\b)\\w)';
 
@@ -14,7 +14,7 @@ function pairs(registry) {
 function fixText(text, from, to) {
   const target = pairs(to);
   const map = new Map(Object.entries(pairs(from)).filter(([key]) => target[key]).map(([key, old]) => [old, target[key]]));
-  const pattern = [...map.keys()].sort((a, b) => b.length - a.length).map(escape).join('|');
+  const pattern = [...map.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|');
   return text.replace(new RegExp(`${BEFORE}(?:${pattern})${AFTER}`, 'g'), (old) => map.get(old));
 }
 
@@ -77,28 +77,30 @@ function trackedFiles(dir) {
     .filter(({ text }) => !text.includes('\0'));
 }
 
+function fixAll(dir, from, to) {
+  for (const { file, text } of trackedFiles(dir)) {
+    const fixed = fixText(text, from, to);
+    if (fixed !== text) fs.writeFileSync(file, fixed);
+  }
+}
+
+function checkAll(dir, registry, from, env) {
+  const ci = pairs(registry).ci;
+  if (env.WORKFLOW_REPOSITORY && env.WORKFLOW_REPOSITORY !== ci) {
+    throw new Error(`repos.json names ${ci}, but this workflow runs as ${env.WORKFLOW_REPOSITORY}`);
+  }
+  return trackedFiles(dir).flatMap(({ name, text }) => checkText(text, registry, from).map(({ line, pair }) => `${name}:${line}: ${pair}`));
+}
+
 async function run(argv, env = process.env, api = gh) {
   const { values, positionals: [dir] } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: { fix: { type: 'boolean' }, check: { type: 'string' }, verify: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } },
   });
-  if (values.fix) {
-    const from = readJson(values.from);
-    const to = readJson(values.to);
-    for (const { file, text } of trackedFiles(dir)) {
-      const fixed = fixText(text, from, to);
-      if (fixed !== text) fs.writeFileSync(file, fixed);
-    }
-  }
+  if (values.fix) fixAll(dir, readJson(values.from), readJson(values.to));
   if (values.check) {
-    const registry = readJson(values.check);
-    const ci = pairs(registry).ci;
-    if (env.WORKFLOW_REPOSITORY && env.WORKFLOW_REPOSITORY !== ci) {
-      throw new Error(`repos.json names ${ci}, but this workflow runs as ${env.WORKFLOW_REPOSITORY}`);
-    }
-    const from = values.from && readJson(values.from);
-    const problems = trackedFiles(dir).flatMap(({ name, text }) => checkText(text, registry, from).map(({ line, pair }) => `${name}:${line}: ${pair}`));
+    const problems = checkAll(dir, readJson(values.check), values.from && readJson(values.from), env);
     if (problems.length) throw new Error(problems.join('\n'));
   }
   if (values.verify) {

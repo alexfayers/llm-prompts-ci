@@ -22,6 +22,11 @@ jobs:
         with:
           node-version-file: .node-version
       - run: node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/scripts/*/*.test.js
+      - name: Run biome
+        env:
+          # renovate: datasource=npm depName=@biomejs/biome
+          BIOME_VERSION: 2.6.9
+        run: npx --yes "@biomejs/biome@$BIOME_VERSION" check --error-on-warnings
       - uses: ./.github/actions/repo-refs
         with:
           repository: ${{ github.repository }}

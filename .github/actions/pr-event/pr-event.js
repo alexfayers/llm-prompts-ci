@@ -45,6 +45,17 @@ function mismatch(record, pr, run) {
   return '';
 }
 
+/** Reads the saved record from the artifact, or fails the step and returns undefined when it is missing or invalid. */
+function readRecord(artifact, core) {
+  try {
+    return parse(fs.readFileSync(path.join(artifact, 'event.json'), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') core.setFailed(`${PR_EVENT_WORKFLOW} record not downloaded: ${error.message}`);
+    else if (error instanceof InvalidRecord) core.setFailed(`Invalid ${PR_EVENT_WORKFLOW} record: ${error.message}`);
+    else throw error;
+  }
+}
+
 /**
  * Turns a run of the PR event workflow into a pull_request event. The record comes from PR code, so only its number,
  * action and named fields are kept, and the PR itself is fetched from the API and must match the run's head.
@@ -52,7 +63,9 @@ function mismatch(record, pr, run) {
  */
 async function load({ github, context, core, artifact, file = EVENT_FILE() }) {
   const run = context.payload.workflow_run;
-  const output = (name, action = '', number = '') => Object.entries({ name, action, number: String(number) }).forEach(([key, value]) => core.setOutput(key, value));
+  const output = (name, action = '', number = '') => {
+    for (const [key, value] of Object.entries({ name, action, number: String(number) })) core.setOutput(key, value);
+  };
   if (context.eventName !== 'workflow_run' || run?.path !== PR_EVENT_PATH) {
     const { action, pull_request: pr, issue } = context.payload;
     return output(context.eventName, action ?? '', pr?.number ?? issue?.number ?? '');
@@ -61,15 +74,8 @@ async function load({ github, context, core, artifact, file = EVENT_FILE() }) {
     core.info(`The ${PR_EVENT_WORKFLOW} run came from ${run.event} and ended ${run.conclusion}; skipping.`);
     return output('skipped');
   }
-  let record;
-  try {
-    record = parse(fs.readFileSync(path.join(artifact, 'event.json'), 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') core.setFailed(`${PR_EVENT_WORKFLOW} record not downloaded: ${error.message}`);
-    else if (error instanceof InvalidRecord) core.setFailed(`Invalid ${PR_EVENT_WORKFLOW} record: ${error.message}`);
-    else throw error;
-    return output('skipped');
-  }
+  const record = readRecord(artifact, core);
+  if (!record) return output('skipped');
   let pr;
   try {
     ({ data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: record.number }));

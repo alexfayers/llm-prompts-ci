@@ -1,4 +1,4 @@
-const fs = require('fs');
+const fs = require('node:fs');
 const { findStickyComment, upsertStickyComment } = require('./sticky-comment.js');
 
 const MARKER = '<!-- prompt-size-report -->';

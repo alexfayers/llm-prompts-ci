@@ -16,7 +16,7 @@ function client({ issues = [], comments = [], prs = [], statuses = {}, runs = {}
       runs: () => runs[options.ref] ?? [],
       rules: () => [{ type: 'required_status_checks', parameters: { required_status_checks: required.map((context) => ({ context })) } }],
     })[endpoint](),
-    graphql: graphql ?? (async (query, variables) => calls.push(['graphql', variables.id])),
+    graphql: graphql ?? (async (_query, variables) => calls.push(['graphql', variables.id])),
     rest: {
       issues: {
         listForRepo: 'issues',

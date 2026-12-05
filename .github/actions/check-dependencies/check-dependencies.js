@@ -24,29 +24,37 @@ async function unlabel(removeClient, target, names, name) {
   names.splice(names.indexOf(name), 1);
 }
 
-async function evaluate({ github, removeClient, context, core, delay }, listed) {
-  const { owner, repo } = context.repo;
-  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: listed.number });
+async function openDependencies(github, { owner, repo }, body) {
   const open = [];
-  for (const [, slug, number] of (pr.body || '').matchAll(DEPENDENCY)) {
+  for (const [, slug, number] of (body || '').matchAll(DEPENDENCY)) {
     const [depOwner, depRepo] = slug ? slug.split('/') : [owner, repo];
     const { data } = await github.rest.issues.get({ owner: depOwner, repo: depRepo, issue_number: Number(number) });
     if (data.state === 'open') {
       open.push(`${depOwner}/${depRepo}#${number}`);
     }
   }
+  return open;
+}
 
+async function addDependenciesLabel({ github, removeClient, context, core }, target) {
+  await ensureLabel(github, core, context.repo, DEPENDENCIES_LABEL);
+  await github.rest.issues.addLabels({ ...target, labels: [DEPENDENCIES_LABEL.name] });
+  try {
+    await dequeue(removeClient, core, target, DEPENDENCIES_LABEL.name);
+  } catch (error) {
+    core.warning(`Failed to remove PR #${target.issue_number} from the merge queue: ${error.message}`);
+  }
+}
+
+async function evaluate({ github, removeClient, context, core, delay }, listed) {
+  const { owner, repo } = context.repo;
+  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: listed.number });
+  const open = await openDependencies(github, context.repo, pr.body);
   const target = { owner, repo, issue_number: pr.number };
   const names = pr.labels.map(({ name }) => name);
   if (open.length > 0) {
     if (!names.includes(DEPENDENCIES_LABEL.name)) {
-      await ensureLabel(github, core, context.repo, DEPENDENCIES_LABEL);
-      await github.rest.issues.addLabels({ ...target, labels: [DEPENDENCIES_LABEL.name] });
-      try {
-        await dequeue(removeClient, core, target, DEPENDENCIES_LABEL.name);
-      } catch (error) {
-        core.warning(`Failed to remove PR #${pr.number} from the merge queue: ${error.message}`);
-      }
+      await addDependenciesLabel({ github, removeClient, context, core }, target);
       names.push(DEPENDENCIES_LABEL.name);
     }
   } else {

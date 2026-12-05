@@ -1,5 +1,5 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const { findStickyComment, upsertStickyComment } = require('../../scripts/sticky-comment.js');
 const { parseTemplateSections, findBodyIssues, countWords, isLockfile, findYappyTier, yappyTiers } = require('../../scripts/pr-body.js');
 const { renderFiles } = require('../../scripts/shared-files.js');
@@ -14,29 +14,48 @@ const { ci: CANONICAL_REPO } = require('../../repos.json');
 const CANONICAL_ROOT = path.join(__dirname, '..', '..', '..');
 const TEST_FILE = /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-]tests?\.[^/]+$/;
 
+const kindOf = (file) => (TEST_FILE.test(file.filename) ? 'test' : 'code');
+const patchLines = (file, sign) => (file.patch || '').split('\n').filter((l) => l[0] === sign).map((l) => l.slice(1).trim());
+
+function removedLines(files) {
+  const removed = new Map();
+  for (const file of files) {
+    for (const text of patchLines(file, '-')) removed.set(text, [...(removed.get(text) || []), kindOf(file)]);
+  }
+  return removed;
+}
+
 function countLines(files) {
   const kept = files.filter((f) => !isLockfile(f.filename));
-  const kindOf = (file) => (TEST_FILE.test(file.filename) ? 'test' : 'code');
-  const lines = (file, sign) => (file.patch || '').split('\n').filter((l) => l[0] === sign).map((l) => l.slice(1).trim());
-  const removed = new Map();
+  const removed = removedLines(kept);
   const counts = { code: { added: 0, deleted: 0 }, test: { added: 0, deleted: 0 } };
   for (const file of kept) {
-    for (const text of lines(file, '-')) removed.set(text, [...(removed.get(text) || []), kindOf(file)]);
-  }
-  for (const file of kept) {
+    const count = counts[kindOf(file)];
     if (file.patch === undefined) {
-      counts[kindOf(file)].added += file.additions;
-      counts[kindOf(file)].deleted += file.deletions;
+      count.added += file.additions;
+      count.deleted += file.deletions;
     }
-    for (const text of lines(file, '+')) {
+    for (const text of patchLines(file, '+')) {
       if (removed.get(text)?.length && /\w/.test(text)) removed.get(text).pop();
-      else counts[kindOf(file)].added += 1;
+      else count.added += 1;
     }
   }
   for (const kinds of removed.values()) {
     for (const kind of kinds) counts[kind].deleted += 1;
   }
   return counts;
+}
+
+function yappyComment(tier, words, total, counts, moreTests) {
+  const lines = tier ? [`This PR is ${tier.label}.\n`, `- What + Why: ${words} words (${tier.label} above ${tier.words})`] : [];
+  const tierSuffix = tier ? `${tier.label} above ${tier.lines} total, ` : '';
+  lines.push(`- Changed lines: ${total} (${tierSuffix}moved lines and lockfiles excluded)`);
+  for (const [kind, { added, deleted }] of Object.entries(counts)) {
+    const net = added - deleted;
+    lines.push(`- ${kind[0].toUpperCase()}${kind.slice(1)} lines: +${added} new / -${deleted} old (net ${net > 0 ? '+' : ''}${net})`);
+  }
+  if (moreTests) lines.push('- More test lines than code is kinda CRAZY');
+  return lines.join('\n');
 }
 
 async function checkYappy({ github, context, body, files }) {
@@ -56,19 +75,8 @@ async function checkYappy({ github, context, body, files }) {
   const moreTests = counts.test.added > counts.code.added;
   const existing = await findStickyComment(github, context, YAPPY_MARKER);
   if (tier || moreTests) {
-    const lines = [];
-    if (tier) {
-      await github.rest.issues.addLabels({ ...issue, labels: [tier.label] });
-      lines.push(`This PR is ${tier.label}.\n`, `- What + Why: ${words} words (${tier.label} above ${tier.words})`);
-    }
-    const tierSuffix = tier ? `${tier.label} above ${tier.lines} total, ` : '';
-    lines.push(`- Changed lines: ${total} (${tierSuffix}moved lines and lockfiles excluded)`);
-    for (const [kind, { added, deleted }] of Object.entries(counts)) {
-      const net = added - deleted;
-      lines.push(`- ${kind[0].toUpperCase()}${kind.slice(1)} lines: +${added} new / -${deleted} old (net ${net > 0 ? '+' : ''}${net})`);
-    }
-    if (moreTests) lines.push('- More test lines than code is kinda CRAZY');
-    await upsertStickyComment(github, context, YAPPY_MARKER, lines.join('\n'), existing);
+    if (tier) await github.rest.issues.addLabels({ ...issue, labels: [tier.label] });
+    await upsertStickyComment(github, context, YAPPY_MARKER, yappyComment(tier, words, total, counts, moreTests), existing);
   } else if (existing) {
     await upsertStickyComment(github, context, YAPPY_MARKER, 'This PR is no longer yappy.', existing);
   }
@@ -126,22 +134,29 @@ async function check({ github, context, core, status = false }) {
   }
 }
 
+async function reportIssues({ github, context, core, status, report }, issues, existing) {
+  const list = issues.map((m) => `- ${m}`).join('\n');
+  if (status) await report('failure', `${issues.length} PR template problem(s), see the PR comment`);
+  else core.setFailed(`PR template check failed:\n${list}`);
+  await upsertStickyComment(github, context, MARKER, `The PR template check failed:\n\n${list}`, existing);
+}
+
+const isSyncOrRelease = (pr, context) => SKIPPED_BRANCHES.has(pr.head.ref) && pr.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
+
 async function run({ github, context, core, status }) {
   const pr = context.payload.pull_request;
+  if (!pr) return;
   const report = reporter(github, context);
-  const body = pr && ((await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })).data.body ?? '');
-  const files = pr && (await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 }));
-  if (pr) {
-    try {
-      await checkYappy({ github, context, body, files });
-    } catch (error) {
-      core.warning(`Yappy check skipped: ${error.message}`);
-    }
+  const body = (await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })).data.body ?? '';
+  const files = await github.paginate(github.rest.pulls.listFiles, { ...context.repo, pull_number: pr.number, per_page: 100 });
+  try {
+    await checkYappy({ github, context, body, files });
+  } catch (error) {
+    core.warning(`Yappy check skipped: ${error.message}`);
   }
-  const bot = pr?.user?.type === 'Bot';
-  const syncOrRelease = bot && SKIPPED_BRANCHES.has(pr.head.ref) && pr.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
-  if (!pr || syncOrRelease) {
-    if (pr && status) await report('success', 'Bot PRs skip the template check');
+  const bot = pr.user?.type === 'Bot';
+  if (bot && isSyncOrRelease(pr, context)) {
+    if (status) await report('success', 'Bot PRs skip the template check');
     return;
   }
 
@@ -154,15 +169,7 @@ async function run({ github, context, core, status }) {
   const existing = await findStickyComment(github, context, MARKER);
 
   if (issues.length > 0) {
-    if (status) await report('failure', `${issues.length} PR template problem(s), see the PR comment`);
-    else core.setFailed(`PR template check failed:\n${issues.map((m) => `- ${m}`).join('\n')}`);
-    await upsertStickyComment(
-      github,
-      context,
-      MARKER,
-      `The PR template check failed:\n\n${issues.map((m) => `- ${m}`).join('\n')}`,
-      existing
-    );
+    await reportIssues({ github, context, core, status, report }, issues, existing);
     return;
   }
 

@@ -7,7 +7,7 @@ function holdFixture({ autoMerge = true, reviews = [], inline = [], issueComment
   const warnings = [];
   const github = {
     paginate: async (method) => method.items,
-    graphql: async (query, variables) => {
+    graphql: async (_query, variables) => {
       if (graphqlError) {
         throw new Error(graphqlError);
       }

@@ -1,7 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { gate, recover } = require('./codeowner-review.js');
 const { approvalComment, owner: OWNER } = require('../../review.json');
 const { apps } = require('../../repos.json');
@@ -131,7 +129,6 @@ test('scheduled recovery warns on a PR failure and refreshes later PRs without a
   }
 });
 
-const PROMPT_FILE = 'src/llm_prompts/prompts/shared/rules/a.md';
 const OWNED_FILE = 'prompts/a.md';
 test('bot PRs pass without review only from known-safe branches', async () => {
   for (const [author, branch, labels, reviews, state] of [
@@ -208,7 +205,7 @@ const ready = (requestOnCheck, states, options = { createdAt: new Date().toISOSt
   let checks = 0;
   const delay = async () => {
     f.live.created_at = '2020-01-01T00:00:00Z';
-    [...f.github.rest.issues.listEventsForTimeline.items, ...f.github.rest.checks.listSuitesForRef.items].forEach((item) => (item.created_at = '2020-01-01T00:00:00Z'));
+    for (const item of [...f.github.rest.issues.listEventsForTimeline.items, ...f.github.rest.checks.listSuitesForRef.items]) item.created_at = '2020-01-01T00:00:00Z';
     change(f.live);
     if (++checks === requestOnCheck) {
       f.github.rest.issues.listEventsForTimeline.items = [{ event: 'review_requested', requested_reviewer: { login: 'Copilot' } }];
@@ -335,11 +332,11 @@ const withReviewConfig = (exports, run) => {
   const paths = [require.resolve('../../review.json'), require.resolve('./tiers.js'), require.resolve('./codeowner-review.js')];
   const saved = paths.map((file) => require.cache[file]);
   require.cache[paths[0]] = { id: paths[0], filename: paths[0], loaded: true, exports };
-  paths.slice(1).forEach((file) => delete require.cache[file]);
+  for (const file of paths.slice(1)) delete require.cache[file];
   try {
     return run(() => ({ ...require('./codeowner-review.js'), ...require('./tiers.js') }));
   } finally {
-    paths.forEach((file, i) => (require.cache[file] = saved[i]));
+    for (const [i, file] of paths.entries()) require.cache[file] = saved[i];
   }
 };
 

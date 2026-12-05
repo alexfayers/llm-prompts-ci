@@ -155,7 +155,10 @@ const syncIssueEvent = async (payload) => {
   const { github, queries } = trackedGithub();
   const variables = [];
   const graphql = github.graphql;
-  github.graphql = async (query, vars) => (variables.push(vars), graphql(query, vars));
+  github.graphql = async (query, vars) => {
+    variables.push(vars);
+    return graphql(query, vars);
+  };
   await sync({ github, context: { eventName: 'issues', repo: { owner: 'o', repo: 'r' }, payload }, core: { info() {} } });
   return { queries, variables };
 };

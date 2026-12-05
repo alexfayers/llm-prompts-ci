@@ -5,6 +5,17 @@ const SECTION_HEADING = /^### (.+)$/;
 const BREAKING = '⚠ BREAKING CHANGES';
 const UNSCOPED = '';
 
+function addEntry(groups, scope, line) {
+  const scoped = line.match(SCOPED_ENTRY);
+  const entryScope = scoped ? scoped[1] : scope;
+  if (!groups.has(entryScope)) {
+    groups.set(entryScope, []);
+  }
+  const entry = [scoped ? `* ${scoped[2]}` : line];
+  groups.get(entryScope).push(entry);
+  return entry;
+}
+
 function parseSection(lines) {
   const groups = new Map([[UNSCOPED, []]]);
   let scope = UNSCOPED;
@@ -13,17 +24,10 @@ function parseSection(lines) {
   let kept = 0;
   for (const line of lines) {
     const heading = line.match(SCOPE_HEADING);
-    const scoped = line.match(SCOPED_ENTRY);
-    const plain = line.match(PLAIN_ENTRY);
     if (heading) {
       scope = heading[1];
-    } else if (scoped || plain) {
-      const entryScope = scoped ? scoped[1] : scope;
-      if (!groups.has(entryScope)) {
-        groups.set(entryScope, []);
-      }
-      entry = [scoped ? `* ${scoped[2]}` : line];
-      groups.get(entryScope).push(entry);
+    } else if (PLAIN_ENTRY.test(line)) {
+      entry = addEntry(groups, scope, line);
     } else if (/^\s+\S/.test(line) && entry) {
       entry.push(line);
     } else if (line.trim()) {
