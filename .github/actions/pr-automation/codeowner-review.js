@@ -74,34 +74,47 @@ async function headMovesSince(github, pr, since) {
   return activities.filter(({ activity_type, timestamp }) => BRANCH_MOVES.includes(activity_type) && Date.parse(timestamp) >= Date.parse(since));
 }
 
+/** The lines `old` has that `current` lost, as [filename, line] pairs, or undefined when `current` is not an ordered subset of `old`. */
+function droppedLines(old, current) {
+  if ([...current.files.keys()].some((key) => !old.files.has(key))) return undefined;
+  const dropped = [];
+  for (const [key, { filename, lines }] of old.files) {
+    let next = 0;
+    for (const line of current.files.get(key)?.lines ?? []) {
+      const found = lines.indexOf(line, next);
+      if (found < 0) return undefined;
+      dropped.push(...lines.slice(next, found).map((droppedLine) => [filename, droppedLine]));
+      next = found + 1;
+    }
+    dropped.push(...lines.slice(next).map((droppedLine) => [filename, droppedLine]));
+  }
+  return dropped;
+}
+
+/** Whether the base branch changes between the two merge-bases added or removed each dropped line, counting repeats. */
+async function baseExplains(github, context, old, current, dropped) {
+  if (old.mergeBase === current.mergeBase) return false;
+  const base = await compareFiles(github, context, `${old.mergeBase}...${current.mergeBase}`);
+  if (!base) return false;
+  const baseLines = new Map();
+  for (const entry of base.files.flatMap((file) => changedLines(file).map((line) => JSON.stringify([file.filename, line])))) baseLines.set(entry, (baseLines.get(entry) ?? 0) + 1);
+  const unused = (entry) => {
+    const key = JSON.stringify(entry);
+    return baseLines.get(key) > 0 && baseLines.set(key, baseLines.get(key) - 1);
+  };
+  return dropped.every(unused);
+}
+
 /** Whether every move left the PR diff against the base branch as an ordered subset of the previous diff, where the base branch changes the push rebased onto already added or removed each dropped line, counting repeats. */
 async function diffKept(github, context, pr, moves) {
   const diffs = new Map();
   const diffAt = (sha) => diffs.get(sha) ?? diffs.set(sha, prDiff(github, context, pr, sha)).get(sha);
   for (const { before, after } of moves) {
     const [old, current] = await Promise.all([diffAt(before), diffAt(after)]);
-    if (old === undefined || current === undefined || [...current.files.keys()].some((key) => !old.files.has(key))) return false;
-    const dropped = [];
-    for (const [key, { filename, lines }] of old.files) {
-      let next = 0;
-      for (const line of current.files.get(key)?.lines ?? []) {
-        const found = lines.indexOf(line, next);
-        if (found < 0) return false;
-        dropped.push(...lines.slice(next, found).map((droppedLine) => [filename, droppedLine]));
-        next = found + 1;
-      }
-      dropped.push(...lines.slice(next).map((droppedLine) => [filename, droppedLine]));
-    }
-    if (dropped.length) {
-      const base = old.mergeBase === current.mergeBase ? undefined : await compareFiles(github, context, `${old.mergeBase}...${current.mergeBase}`);
-      const baseLines = new Map();
-      for (const entry of base?.files.flatMap((file) => changedLines(file).map((line) => JSON.stringify([file.filename, line]))) ?? []) baseLines.set(entry, (baseLines.get(entry) ?? 0) + 1);
-      const unused = (entry) => {
-        const key = JSON.stringify(entry);
-        return baseLines.get(key) > 0 && baseLines.set(key, baseLines.get(key) - 1);
-      };
-      if (!base || !dropped.every(unused)) return false;
-    }
+    if (old === undefined || current === undefined) return false;
+    const dropped = droppedLines(old, current);
+    if (dropped === undefined) return false;
+    if (dropped.length && !(await baseExplains(github, context, old, current, dropped))) return false;
   }
   return true;
 }

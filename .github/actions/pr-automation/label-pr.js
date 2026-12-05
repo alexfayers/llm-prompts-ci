@@ -85,7 +85,7 @@ async function label({ github, context, core }) {
 
 async function labelBlocked({ github, removeClient = github, context, core }) {
   const pr = await findPr(github, context, core);
-  if (!pr || pr.state !== 'OPEN') {
+  if (pr?.state !== 'OPEN') {
     return;
   }
   const names = pr.labels.nodes.map(({ name }) => name);

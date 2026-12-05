@@ -121,7 +121,10 @@ for (const action of ['closed', 'reopened']) test(`a ${action} PR rechecks the o
 
 function searchClient(calls, resultsByQuery) {
   return {
-    paginate: async (_, { q }) => (calls.push(['search', q]), resultsByQuery[q] ?? []),
+    paginate: async (_, { q }) => {
+      calls.push(['search', q]);
+      return resultsByQuery[q] ?? [];
+    },
     rest: {
       search: { issuesAndPullRequests() {} },
       repos: { createDispatchEvent: async ({ repo, event_type }) => calls.push(['dispatch', repo, event_type]) },

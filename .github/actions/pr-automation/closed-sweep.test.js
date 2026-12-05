@@ -17,7 +17,7 @@ async function find({ prs, boards = {}, project = true }) {
   const outputs = {};
   const github = {
     rest: { pulls: { list: async () => ({ data: prs }) } },
-    graphql: async (query, { number }) => ({ repository: { pullRequest: { number, projectItems: { nodes: boards[number] ? [{ project: { id: PROJECT_ID }, fieldValueByName: { optionId: STATUS_OPTION[boards[number]] } }] : [] } } } }),
+    graphql: async (_query, { number }) => ({ repository: { pullRequest: { number, projectItems: { nodes: boards[number] ? [{ project: { id: PROJECT_ID }, fieldValueByName: { optionId: STATUS_OPTION[boards[number]] } }] : [] } } } }),
   };
   await findMissedClosed({ github, context: { repo: { owner: 'o', repo: 'r' } }, core: { info() {}, setOutput: (key, value) => (outputs[key] = value) }, project, now: NOW });
   return { numbers: JSON.parse(outputs.numbers), recheck: outputs.recheck };

@@ -8,6 +8,8 @@ Rules for changing this repo. The README is for users. Rules shared by every rep
 node --test .github/actions/*/*.test.js .github/scripts/*.test.js .github/scripts/*/*.test.js
 ```
 
+CI also runs `npx @biomejs/biome check --error-on-warnings`, with the rules in `biome.json`.
+
 ## Shared files
 
 - `.github/shared-files.json` lists the files that `sync-shared-files.yml` copies to fayers-ai/prompts, fayers-ai/hooks and fayers-ai/memory, with their place in the caller and their text replacements. `.github/scripts/shared-files.js` writes them, and also writes `.github/workflows/copilot-setup-steps.yml`, built per repo from `templates/copilot-setup-steps.yml` by `copilot-setup-steps.js`.
