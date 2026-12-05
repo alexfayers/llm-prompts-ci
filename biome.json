@@ -3,24 +3,34 @@
   "formatter": {
     "enabled": false
   },
-  "assist": {
-    "enabled": false
-  },
   "linter": {
     "rules": {
       "complexity": {
         "noExcessiveCognitiveComplexity": "error",
-        "noExcessiveLinesPerFunction": "error",
-        "noAdjacentSpacesInRegex": "off"
-      },
-      "suspicious": {
-        "noTemplateCurlyInString": "off"
-      },
-      "correctness": {
-        "noEmptyCharacterClassInRegex": "off"
+        "noExcessiveLinesPerFunction": "error"
       }
     }
   },
+  "overrides": [
+    {
+      "includes": [
+        ".github/**/*.test.js"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noAdjacentSpacesInRegex": "off"
+          },
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
+          },
+          "correctness": {
+            "noEmptyCharacterClassInRegex": "off"
+          }
+        }
+      }
+    }
+  ],
   "files": {
     "includes": [
       ".github/**/*.js"

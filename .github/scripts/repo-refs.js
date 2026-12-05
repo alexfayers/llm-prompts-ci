@@ -84,11 +84,12 @@ function fixAll(dir, from, to) {
   }
 }
 
-function checkAll(dir, registry, from, env) {
+function checkAll(dir, registry, fromPath, env) {
   const ci = pairs(registry).ci;
   if (env.WORKFLOW_REPOSITORY && env.WORKFLOW_REPOSITORY !== ci) {
     throw new Error(`repos.json names ${ci}, but this workflow runs as ${env.WORKFLOW_REPOSITORY}`);
   }
+  const from = fromPath && readJson(fromPath);
   return trackedFiles(dir).flatMap(({ name, text }) => checkText(text, registry, from).map(({ line, pair }) => `${name}:${line}: ${pair}`));
 }
 
@@ -100,7 +101,7 @@ async function run(argv, env = process.env, api = gh) {
   });
   if (values.fix) fixAll(dir, readJson(values.from), readJson(values.to));
   if (values.check) {
-    const problems = checkAll(dir, readJson(values.check), values.from && readJson(values.from), env);
+    const problems = checkAll(dir, readJson(values.check), values.from, env);
     if (problems.length) throw new Error(problems.join('\n'));
   }
   if (values.verify) {
