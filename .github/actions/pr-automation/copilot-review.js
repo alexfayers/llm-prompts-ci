@@ -18,6 +18,7 @@ const DISABLE_AUTO_MERGE = `mutation($id: ID!) {
   }
 }`;
 
+const hasAgentLabel = (pr) => pr.labels.some(({ name }) => name === AGENT_TIER_LABEL);
 const isCopilot = (user) => COPILOT_LOGINS.includes(user?.login?.toLowerCase());
 const isCopilotReview = (review) => review.is_copilot_code_review || isCopilot(review.user);
 const isCopilotEvent = ({ event, requested_reviewer, user }) => (['review_requested', 'review_request_removed'].includes(event) && isCopilot(requested_reviewer)) || (event === 'reviewed' && isCopilot(user));
@@ -35,6 +36,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function copilotHold({ github, context, pr, delay = sleep, setPending }) {
   if (pr.draft) {
     return ['pending', 'Waiting for the PR to be ready'];
+  }
+  if (hasAgentLabel(pr)) {
+    return [];
   }
   const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
   if (reviews.some((review) => isCopilotReview(review) && review.commit_id === pr.head.sha)) {
@@ -127,7 +131,7 @@ async function copilotWaitAnswered({ github, context, pr, status }) {
 /** Whether the PR event asks for a Copilot review: a PR marked ready, or opened as ready, without the review:agent label. */
 function wantsReview({ action, pull_request: pr }) {
   const ready = action === 'ready_for_review' || (action === 'opened' && !pr.draft);
-  return ready && !pr.labels.some(({ name }) => name === AGENT_TIER_LABEL);
+  return ready && !hasAgentLabel(pr);
 }
 
 async function requestReview({ github, context, core }) {

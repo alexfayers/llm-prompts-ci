@@ -177,7 +177,12 @@ test('a review relay run finds its PR by head sha', async () => {
 });
 
 const COPILOT = 'copilot-pull-request-reviewer[bot]';
-const copilotHold = (options) => fixture({ author: OWNER, files: ['src/llm_prompts/cli.py'], copilotApproved: false, ...options });
+const copilotHold = (options) => fixture({ author: OWNER, files: ['src/llm_prompts/cli.py'], copilotApproved: false, labels: ['review:owner'], comments: [[OWNER, 'approved', AFTER]], activities: [['abc', PUSHED]], ...options });
+test('a review:agent PR waits for no Copilot review', async () => {
+  const f = copilotHold({ labels: ['review:agent'], requested: ['Copilot'] });
+  await gate(f);
+  assert.deepEqual([f.calls, f.requests], [[['abc', 'codeowner-review', 'success']], []]);
+});
 const expect = (state, options) => async () => {
   const f = copilotHold(options);
   await gate(f);
@@ -292,7 +297,7 @@ test('review:owner on another author PR passes on the owner approving review, no
     ['a dismissed review', { reviews: [[OWNER, 'DISMISSED']] }, 'pending'],
     ['an approval that was dismissed', { reviews: [[OWNER, 'APPROVED'], [OWNER, 'DISMISSED']] }, 'pending'],
   ]) {
-    const f = tiered({ labels: ['review:owner'], ...options });
+    const f = tiered({ labels: ['review:owner'], comments: [[OWNER, 'approved', AFTER]], activities: [['abc', PUSHED]], ...options });
     await gate(f);
     assert.deepEqual(f.calls.map(([, , state]) => state), [expected], name);
   }
